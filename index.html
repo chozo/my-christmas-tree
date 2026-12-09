@@ -1,0 +1,2641 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>マイ・クリスマスツリー</title>
+<style>
+  :root { --u: 1px; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: #070a17; overflow: hidden;
+    font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans CJK JP", "Yu Gothic UI", sans-serif;
+    color: #fff; user-select: none; -webkit-user-select: none; }
+  #stage { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    overflow: hidden; background: #000; box-shadow: 0 0 40px rgba(0,0,0,.6); }
+  #cv { position: absolute; left: 0; top: 0; width: 100%; height: 100%; touch-action: none; display: block; }
+  button { font: inherit; color: inherit; border: none; cursor: pointer; }
+  /* ---------- v10: big, simple decorating UI. Sizes are max(px floor, stage-relative) so text stays >= 16px. ---------- */
+  .bar { position: absolute; left: 0; right: 0; display: flex; gap: max(8px, calc(var(--u)*10)); align-items: center;
+    padding: max(6px, calc(var(--u)*8)) max(8px, calc(var(--u)*10)); }
+  /* v12: no top bar. The only way back to the target screen is this small 「‹ もどる」 text button over the scene. */
+  #btnBack { position: absolute; left: max(4px, calc(var(--u)*6)); top: max(4px, calc(var(--u)*6)); z-index: 3;
+    height: max(36px, calc(var(--u)*46)); padding: 0 max(8px, calc(var(--u)*10)); border-radius: max(10px, calc(var(--u)*12));
+    background: rgba(5,8,20,.35); font-size: max(16px, calc(var(--u)*20)); font-weight: 800; white-space: nowrap;
+    text-shadow: 0 1px 3px rgba(0,0,0,.8); }
+  #btnBack:active, .tab:active, .act:active, .tile:active, .lsw:active { transform: scale(.96); }
+  #panel { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(8,12,28,.92); z-index: 2;
+    border-top: 1px solid rgba(255,255,255,.14); backdrop-filter: blur(10px);
+    padding: max(6px, calc(var(--u)*8)) 0 max(8px, calc(var(--u)*10)); }
+  .tabs { display: flex; gap: max(6px, calc(var(--u)*8)); padding: 0 max(6px, calc(var(--u)*8)) max(6px, calc(var(--u)*8)); }
+  .tab { flex: 1 1 0; min-width: 0; height: max(52px, calc(var(--u)*70)); border-radius: max(12px, calc(var(--u)*14));
+    font-size: max(18px, calc(var(--u)*24)); background: rgba(255,255,255,.1); font-weight: 800; white-space: nowrap;
+    border: 2px solid rgba(255,255,255,.12); }
+  .tab.on { background: linear-gradient(#2fa25a, #1c7a40); border-color: #6be39a; }
+  /* v11: each tab's box is as tall as its content (no fixed height), so the scene gets the rest of the screen */
+  .modebox { padding-bottom: max(4px, calc(var(--u)*6)); }
+  .row { display: flex; gap: max(8px, calc(var(--u)*10)); align-items: center; padding: max(4px, calc(var(--u)*5)) max(6px, calc(var(--u)*8)); }
+  /* v11: the 12 charm tiles in ONE row, scrolled sideways (tile size kept from v10: 64.5x66px at 405px wide) */
+  .charm-row { display: flex; gap: max(6px, calc(var(--u)*8)); overflow-x: auto; overflow-y: hidden; touch-action: pan-x;
+    padding: 0 max(8px, calc(var(--u)*10)); scroll-snap-type: x proximity; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .charm-row::-webkit-scrollbar { display: none; }
+  .tile { flex: 0 0 auto; width: max(64px, calc(var(--u)*86)); scroll-snap-align: start; scroll-margin-left: max(8px, calc(var(--u)*10));
+    height: max(66px, calc(var(--u)*88)); min-width: 0; border-radius: max(10px, calc(var(--u)*12));
+    background: rgba(255,255,255,.08); border: 2px solid rgba(255,255,255,.1); display: flex; flex-direction: column;
+    align-items: center; justify-content: center; padding: 0; font-size: max(14px, calc(var(--u)*18.7)); font-weight: 700;
+    line-height: 1.1; white-space: nowrap; overflow: hidden; }
+  .tile canvas { width: max(40px, calc(var(--u)*53)); height: max(40px, calc(var(--u)*53)); }
+  .tile.on { background: rgba(255,207,107,.28); border-color: #ffcf6b; }
+  /* v12: 削除 floats over the scene's bottom-right corner (bottom is set from the panel height in JS), so the panel
+     height never changes with the selection */
+  #btnDelCharm { position: absolute; right: max(8px, calc(var(--u)*10)); bottom: 0; z-index: 3;
+    height: max(46px, calc(var(--u)*62)); padding: 0 max(16px, calc(var(--u)*20)); border-radius: max(12px, calc(var(--u)*14));
+    font-size: max(18px, calc(var(--u)*24)); font-weight: 800; background: linear-gradient(#e94b5a, #b8202f);
+    border: 2px solid rgba(255,255,255,.55); box-shadow: 0 3px 12px rgba(0,0,0,.5); display: none; }
+  #btnDelCharm.show { display: block; }
+  #btnDelCharm:active { transform: scale(.96); }
+  #lightColors { justify-content: space-between; padding-top: max(4px, calc(var(--u)*6)); }
+  .lsw { flex: 0 0 auto; width: max(48px, calc(var(--u)*62)); height: max(48px, calc(var(--u)*62)); border-radius: 50%;
+    border: 3px solid rgba(255,255,255,.3); padding: 0; }
+  .lsw.on { border-color: #fff; box-shadow: 0 0 14px currentColor, 0 0 0 3px #ffcf6b; }
+  .lopt { display: flex; flex-direction: column; align-items: center; gap: max(4px, calc(var(--u)*5)); }
+  .lopt span { font-size: max(14px, calc(var(--u)*18.7)); color: #cfd8ff; white-space: nowrap; }
+  .lopt span.on { color: #ffe2a0; font-weight: 800; }
+  .btn { background: rgba(255,255,255,.14); border-radius: max(12px, calc(var(--u)*14)); padding: 0 max(12px, calc(var(--u)*16));
+    height: max(48px, calc(var(--u)*64)); font-size: max(18px, calc(var(--u)*24)); font-weight: 700; white-space: nowrap; }
+  .btn:active { transform: scale(.96); }
+  .btn.grow { flex: 1; }
+  .btn.primary { background: linear-gradient(#e94b5a, #b8202f); font-weight: 800; }
+  .btn.gold { background: linear-gradient(#ffd76b, #e0a62a); color: #3a2400; font-weight: 800; }
+  .btn:disabled { opacity: .35; }
+  .actions { border-top: 1px solid rgba(255,255,255,.1); padding-top: max(8px, calc(var(--u)*10)); padding-bottom: 0; }
+  .act { flex: 1 1 0; min-width: 0; height: max(54px, calc(var(--u)*72)); border-radius: max(14px, calc(var(--u)*16));
+    font-size: max(18px, calc(var(--u)*24)); font-weight: 800; white-space: nowrap; background: rgba(255,255,255,.14);
+    border: 2px solid rgba(255,255,255,.2); }
+  .act:disabled { opacity: .4; }
+  #btnLit { background: #2a3150; color: #c9cfe6; }
+  #btnLit.on { background: radial-gradient(circle at 50% 40%, #fff2b8, #ffcf4a 55%, #e79d16); color: #3a2400; border-color: #fff3c4;
+    box-shadow: 0 0 18px rgba(255,207,74,.75); }
+  #btnExport { background: linear-gradient(#e94b5a, #b8202f); border-color: rgba(255,255,255,.35); }
+  #toast { position: absolute; left: 50%; bottom: 30%; transform: translateX(-50%); background: rgba(0,0,0,.8);
+    padding: max(10px, calc(var(--u)*12)) max(16px, calc(var(--u)*20)); border-radius: max(999px, calc(var(--u)*999)); font-size: max(16px, calc(var(--u)*21.4));
+    opacity: 0; transition: opacity .25s; pointer-events: none; white-space: nowrap; max-width: 96%; overflow: hidden; text-overflow: ellipsis; }
+  #toast.show { opacity: 1; }
+  .modal { position: absolute; inset: 0; background: rgba(0,0,0,.75); display: none; align-items: center;
+    justify-content: center; flex-direction: column; gap: max(12px, calc(var(--u)*16)); padding: max(16px, calc(var(--u)*20)); z-index: 10; }
+  .modal.show { display: flex; }
+  .card { background: #141a33; border-radius: max(16px, calc(var(--u)*20)); padding: max(18px, calc(var(--u)*24)); width: 100%;
+    border: 1px solid rgba(255,255,255,.15); text-align: center; }
+  .card h2 { margin: 0 0 max(8px, calc(var(--u)*10)); font-size: max(20px, calc(var(--u)*26)); }
+  .card p { margin: 0 0 max(14px, calc(var(--u)*18)); font-size: max(16px, calc(var(--u)*21.4)); color: #c9d0ee; line-height: 1.5; }
+  .card .row { justify-content: center; padding: 0; }
+  #previewImg { max-height: 62%; max-width: 100%; border-radius: max(10px, calc(var(--u)*12)); box-shadow: 0 6px 30px rgba(0,0,0,.6);
+    background: #222; }
+  #previewInfo { font-size: max(16px, calc(var(--u)*21.4)); color: #dfe6ff; text-align: center; }
+
+  /* ---------- v4 photo mode ---------- */
+  #tabPhoto { display: none; }
+  #photoInput { position: absolute; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+  #photoPick { position: absolute; left: 0; right: 0; top: 30%; display: none; flex-direction: column; align-items: center;
+    gap: max(14px, calc(var(--u)*18)); pointer-events: none; z-index: 1; }
+  #photoPick.show { display: flex; }
+  #photoPick .ppText { font-size: max(22px, calc(var(--u)*29)); font-weight: 800; text-shadow: 0 2px 8px rgba(0,0,0,.6); }
+  #photoPick .btn { pointer-events: auto; padding: 0 max(26px, calc(var(--u)*34)); }
+  #notice { position: absolute; left: calc(var(--u)*24); right: calc(var(--u)*24); top: 18%; z-index: 20;
+    background: rgba(20,10,20,.92); border: 1px solid rgba(255,140,160,.6); border-radius: calc(var(--u)*14);
+    padding: max(12px, calc(var(--u)*16)) max(14px, calc(var(--u)*18)); font-size: max(16px, calc(var(--u)*21.4)); line-height: 1.5; text-align: center;
+    display: none; }
+  #notice.show { display: block; }
+  #photoRow { padding-top: max(4px, calc(var(--u)*6)); }
+  #zoomRange { flex: 1; min-width: 0; accent-color: #ffcf6b; height: max(40px, calc(var(--u)*53)); }
+  #btnZoomOut, #btnZoomIn { width: max(52px, calc(var(--u)*70)); padding: 0; font-size: max(24px, calc(var(--u)*32)); }
+  #btnPhotoReset { display: block; margin: max(8px, calc(var(--u)*10)) auto 0; }
+
+  /* ---------- v8 target screen ---------- */
+  .modal { z-index: 40; }
+  #notice { z-index: 45; }
+  #toast { z-index: 50; }
+  #targets { position: absolute; inset: 0; z-index: 25; display: flex; flex-direction: column; align-items: center;
+    padding: calc(var(--u)*16) calc(var(--u)*12) calc(var(--u)*14); touch-action: manipulation;
+    background: radial-gradient(110% 60% at 50% 35%, #1f2c5c, #0b1030 70%, #070a1c); }
+  #targets.gone { display: none; }
+  #tgHead { font-weight: 900; font-size: calc(var(--u)*26); letter-spacing: .06em; text-shadow: 0 2px 8px rgba(0,0,0,.5); }
+  #tgPvWrap { position: relative; margin-top: calc(var(--u)*10); width: calc(var(--u)*288); height: calc(var(--u)*512);
+    border-radius: calc(var(--u)*14); overflow: hidden; border: 2px solid rgba(255,255,255,.55);
+    box-shadow: 0 calc(var(--u)*6) calc(var(--u)*26) rgba(0,0,0,.55); background: #000; }
+  #tgPreview { display: block; width: 100%; height: 100%; }
+  #tgPvMsg { position: absolute; left: 0; right: 0; top: 46%; text-align: center; font-weight: 800; font-size: calc(var(--u)*16);
+    color: #24405e; text-shadow: 0 1px 3px rgba(255,255,255,.7); pointer-events: none; }
+  #tgName { margin-top: calc(var(--u)*8); font-size: calc(var(--u)*16); font-weight: 800; min-height: calc(var(--u)*22); }
+  #tgList { margin-top: calc(var(--u)*8); width: 100%; display: grid; grid-template-columns: repeat(4, 1fr); gap: calc(var(--u)*6); }
+  .tgBtn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u)*2);
+    height: calc(var(--u)*84); padding: calc(var(--u)*3); border-radius: calc(var(--u)*12); background: rgba(255,255,255,.09);
+    border: 2px solid rgba(255,255,255,.14); font-size: calc(var(--u)*12); font-weight: 700; line-height: 1.15; }
+  .tgBtn canvas { width: calc(var(--u)*46); height: calc(var(--u)*46); }
+  .tgBtn.on { background: rgba(255,207,107,.24); border-color: #ffcf6b; box-shadow: 0 0 calc(var(--u)*10) rgba(255,207,107,.5); }
+  .tgBtn:active { transform: scale(.96); }
+  /* v12: background is chosen here (under the preview); the decorating screen has no 背景 button any more */
+  #tgBgs { margin-top: calc(var(--u)*8); width: 100%; display: flex; gap: calc(var(--u)*6); align-items: center; }
+  #tgBgLabel { flex: 0 0 auto; font-size: max(12px, calc(var(--u)*15)); font-weight: 800; color: #cfd8ff; padding: 0 calc(var(--u)*2); }
+  .bgBtn { flex: 1 1 0; min-width: 0; height: max(40px, calc(var(--u)*52)); border-radius: calc(var(--u)*12); background: rgba(255,255,255,.09);
+    border: 2px solid rgba(255,255,255,.14); font-size: max(13px, calc(var(--u)*17)); font-weight: 800; white-space: nowrap; padding: 0; }
+  .bgBtn.on { background: rgba(107,227,154,.24); border-color: #6be39a; box-shadow: 0 0 calc(var(--u)*10) rgba(107,227,154,.45); }
+  .bgBtn:active { transform: scale(.96); }
+  #tgGo { margin-top: auto; padding: calc(var(--u)*12) calc(var(--u)*70); border-radius: calc(var(--u)*999);
+    font-weight: 900; font-size: calc(var(--u)*22); letter-spacing: .14em; color: #3a2400;
+    background: linear-gradient(#ffe08a, #f2b93a); border: calc(var(--u)*3) solid #fff; box-shadow: 0 calc(var(--u)*5) 0 #a8761a; }
+  #tgGo:disabled { opacity: .35; box-shadow: none; }
+  #tgGo:not(:disabled):active { transform: translateY(calc(var(--u)*3)); box-shadow: 0 calc(var(--u)*2) 0 #a8761a; }
+
+  /* ---------- v3 title screen ---------- */
+  #title { position: absolute; inset: 0; z-index: 30; overflow: hidden; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; touch-action: none;
+    background:
+      radial-gradient(120% 70% at 50% 42%, rgba(255,120,190,.18), rgba(255,120,190,0) 60%),
+      linear-gradient(rgba(28,10,60,.62), rgba(10,14,44,.40) 45%, rgba(8,20,40,.66));
+    backdrop-filter: blur(1.5px); -webkit-backdrop-filter: blur(1.5px);
+    font-family: "Hiragino Maru Gothic ProN", "Hiragino Maru Gothic Pro", "Arial Rounded MT Bold", "M PLUS Rounded 1c",
+      "Hiragino Sans", "Noto Sans CJK JP", system-ui, sans-serif;
+    transition: opacity .45s ease, transform .45s cubic-bezier(.3,1.6,.5,1); }
+  #title.closing { opacity: 0; transform: scale(1.12); }
+  #title.gone { display: none; }
+  #title .tfx { position: absolute; pointer-events: none; }
+  /* light string across the top */
+  #tLights { left: 0; top: 0; width: 100%; height: calc(var(--u)*120); }
+  #tLights .wire { position: absolute; left: -10%; width: 120%; top: calc(var(--u)*-150); height: calc(var(--u)*220);
+    border-bottom: calc(var(--u)*3) solid #1f4f2b; border-radius: 0 0 50% 50%; }
+  .tbulb { position: absolute; width: calc(var(--u)*14); height: calc(var(--u)*20); margin-left: calc(var(--u)*-7);
+    border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; background: var(--c); transform-origin: 50% 0;
+    box-shadow: 0 0 calc(var(--u)*14) calc(var(--u)*3) var(--c); animation: tblink 1.6s ease-in-out infinite; }
+  .tbulb::before { content: ""; position: absolute; left: 25%; top: calc(var(--u)*-5); width: 50%; height: calc(var(--u)*6);
+    background: #2b3a2e; border-radius: calc(var(--u)*2); }
+  @keyframes tblink { 0%, 100% { opacity: 1; filter: brightness(1.15); } 50% { opacity: .35; filter: brightness(.7); box-shadow: 0 0 calc(var(--u)*3) 0 var(--c); } }
+  /* swinging ornaments */
+  .torn { top: 0; width: calc(var(--u)*2); background: rgba(255,255,255,.55); transform-origin: 50% 0;
+    animation: tswing 2.6s ease-in-out infinite alternate; }
+  .torn > i { position: absolute; left: 50%; bottom: 0; transform: translate(-50%, 90%); display: block; }
+  .torn .ball { width: var(--s); height: var(--s); border-radius: 50%;
+    background: radial-gradient(circle at 32% 30%, #fff 0 8%, var(--c) 28%, var(--d) 100%);
+    box-shadow: 0 calc(var(--u)*4) calc(var(--u)*10) rgba(0,0,0,.35); }
+  .torn .ball::before { content: ""; position: absolute; left: 50%; top: calc(var(--u)*-6); width: calc(var(--u)*12); height: calc(var(--u)*8);
+    transform: translateX(-50%); background: linear-gradient(#ffe9a8, #c9962e); border-radius: calc(var(--u)*2); }
+  .torn .star { width: var(--s); height: var(--s); background: linear-gradient(#fff3a6, #ffc21a 60%, #f59a00);
+    clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
+    filter: drop-shadow(0 0 calc(var(--u)*6) #ffd84a); }
+  @keyframes tswing { from { transform: rotate(-9deg); } to { transform: rotate(9deg); } }
+  /* snow + sparkles */
+  .tsnow { top: calc(var(--u)*-12); border-radius: 50%; background: #fff; animation: tfall linear infinite; }
+  @keyframes tfall { from { transform: translate(0, 0); } 50% { transform: translate(calc(var(--u)*14), calc(var(--u)*490)); } to { transform: translate(0, calc(var(--u)*990)); } }
+  .tspark { width: var(--s); height: var(--s); background: #fff8c8;
+    clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
+    animation: tspark 1.8s ease-in-out infinite; }
+  @keyframes tspark { 0%, 100% { transform: scale(.2) rotate(0deg); opacity: 0; } 50% { transform: scale(1) rotate(45deg); opacity: 1; } }
+  /* logo */
+  #tLogo { position: relative; margin: calc(var(--u)*40) 0 0; text-align: center; line-height: 1.02; font-weight: 900;
+    letter-spacing: 0; }
+  #tLogo .ln { display: block; white-space: nowrap; }
+  #tLogo .ch { display: inline-block; color: var(--c); font-size: var(--fs);
+    -webkit-text-stroke: calc(var(--u)*3) #fff; paint-order: stroke fill;
+    text-shadow: 0 calc(var(--u)*5) 0 rgba(90,20,70,.55), 0 0 calc(var(--u)*18) rgba(255,255,255,.35);
+    transform: rotate(var(--r)); animation: thop 1.4s cubic-bezier(.35,0,.4,1) infinite; animation-delay: var(--dl); }
+  @keyframes thop { 0%, 60%, 100% { transform: translateY(0) rotate(var(--r)); } 30% { transform: translateY(calc(var(--u)*-12)) rotate(calc(var(--r) * -1)); } }
+  #tCopy { position: relative; margin-top: calc(var(--u)*26); padding: calc(var(--u)*9) calc(var(--u)*22); border-radius: calc(var(--u)*999);
+    background: rgba(255,255,255,.92); color: #d6284a; font-weight: 800; font-size: calc(var(--u)*21); letter-spacing: .04em;
+    box-shadow: 0 calc(var(--u)*4) 0 rgba(150,20,60,.35); transform: rotate(-2deg); white-space: nowrap; }
+  #tStart { position: relative; margin-top: calc(var(--u)*64); padding: calc(var(--u)*20) calc(var(--u)*64);
+    border-radius: calc(var(--u)*999); font: inherit; font-weight: 900; font-size: calc(var(--u)*34); letter-spacing: .12em; color: #fff;
+    background: linear-gradient(#ff7a9c, #ff3b6b 55%, #e81f55); border: calc(var(--u)*4) solid #fff;
+    box-shadow: 0 calc(var(--u)*8) 0 #a3123d, 0 calc(var(--u)*14) calc(var(--u)*24) rgba(0,0,0,.4);
+    text-shadow: 0 calc(var(--u)*2) 0 rgba(120,0,40,.5); animation: tpulse 1.2s ease-in-out infinite; touch-action: manipulation; }
+  #tStart::after { content: ""; position: absolute; left: 14%; top: calc(var(--u)*7); width: 40%; height: 26%;
+    border-radius: calc(var(--u)*999); background: rgba(255,255,255,.4); }
+  #tStart:active { animation: none; transform: translateY(calc(var(--u)*6)); box-shadow: 0 calc(var(--u)*2) 0 #a3123d; }
+  @keyframes tpulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+  @media (prefers-reduced-motion: reduce) {
+    #title *, #title *::before { animation-duration: 0s !important; animation-iteration-count: 1 !important; }
+    .tsnow { display: none; }
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="cv"></canvas>
+  <button id="btnBack" type="button" aria-label="対象選択にもどる">‹ もどる</button>
+  <button id="btnDelCharm" type="button">削除</button>
+  <div id="panel">
+    <div class="tabs">
+      <button class="tab" data-mode="charm">かざる</button>
+      <button class="tab" data-mode="wire">でんきせん</button>
+      <button class="tab" data-mode="photo" id="tabPhoto">写真を動かす</button>
+    </div>
+    <div class="modebox" id="box-charm">
+      <div class="charm-row" id="charmList"></div>
+    </div>
+    <div class="modebox" id="box-wire">
+      <div class="row" id="lightColors"></div>
+    </div>
+    <div class="modebox" id="box-photo">
+      <div class="row" id="photoRow">
+        <button class="btn" id="btnZoomOut" aria-label="縮小">－</button>
+        <input type="range" id="zoomRange" min="50" max="400" step="1" value="100" aria-label="写真の大きさ">
+        <button class="btn" id="btnZoomIn" aria-label="拡大">＋</button>
+      </div>
+      <button class="btn" id="btnPhotoReset">元の位置にもどす</button>
+    </div>
+    <div class="row actions">
+      <button class="act" id="btnLit">点灯</button>
+      <button class="act" id="btnUndo">もどす</button>
+      <button class="act" id="btnExport">画像にする</button>
+    </div>
+  </div>
+  <!-- v4 photo mode: the photo is decoded on this device only (never uploaded, never saved) -->
+  <input type="file" id="photoInput" accept="image/*" tabindex="-1" aria-hidden="true">
+  <div id="photoPick">
+    <div class="ppText">写真をえらんでね</div>
+    <button class="btn gold" id="btnPickPhoto">写真をえらぶ</button>
+  </div>
+  <div id="notice" role="status"></div>
+  <div id="toast"></div>
+  <div class="modal" id="confirmModal">
+    <div class="card">
+      <h2 id="confirmTitle">写真を差し替えますか？</h2>
+      <p id="confirmText"></p>
+      <div class="row">
+        <button class="btn grow" id="confirmNo">やめる</button>
+        <button class="btn grow primary" id="confirmYes">消す</button>
+      </div>
+    </div>
+  </div>
+  <div class="modal" id="previewModal">
+    <img id="previewImg" alt="書き出したツリー">
+    <div id="previewInfo"></div>
+    <div class="row" style="width:100%">
+      <button class="btn grow gold" id="pvSave">もう一度保存</button>
+      <button class="btn grow" id="pvClose">閉じる</button>
+    </div>
+  </div>
+  <!-- v8 target screen (対象選択): opened by 「はじめる」 and by 「‹ もどる」 (v12: background is chosen here too) -->
+  <div id="targets" class="gone" role="dialog" aria-modal="true" aria-label="かざるものをえらぶ">
+    <div id="tgHead">なにを かざる？</div>
+    <div id="tgPvWrap">
+      <canvas id="tgPreview" aria-label="プレビュー"></canvas>
+      <div id="tgPvMsg"></div>
+    </div>
+    <div id="tgName"></div>
+    <div id="tgBgs" role="group" aria-label="背景"><span id="tgBgLabel">背景</span></div>
+    <div id="tgList"></div>
+    <button id="tgGo" type="button">決定</button>
+  </div>
+  <!-- v3 title screen: shown on every load; closed by the single 「はじめる」 button -->
+  <div id="title" role="dialog" aria-modal="true" aria-label="マイ・クリスマスツリー">
+    <div class="tfx" id="tLights"><div class="wire"></div></div>
+    <div id="tFx" style="position:absolute;inset:0;pointer-events:none"></div>
+    <h1 id="tLogo" aria-label="マイ・クリスマスツリー"></h1>
+    <div id="tCopy">じぶんだけのツリーを かざろう！</div>
+    <button id="tStart" type="button">はじめる</button>
+  </div>
+</div>
+
+<script id="core">
+/* ============ TreeCore: pure logic + Canvas drawing (no DOM). Tested in Node. ============ */
+var TreeCore = (function () {
+  'use strict';
+  var W = 540, H = 960, EXPORT_W = 1080, EXPORT_H = 1920, BULB_SPACING = 18;
+  var STORAGE_KEY = 'my-xmas-tree.v1';
+  var WATERMARK = 'マイ・クリスマスツリー game.chozo.net';
+  var FONT = 'system-ui, -apple-system, "Hiragino Sans", "Noto Sans CJK JP", sans-serif';
+
+  var CHARMS = [
+    { id: 'star', name: '星', colorable: true, def: 'gold' },
+    { id: 'ball', name: 'ボール', colorable: true, def: 'red' },
+    { id: 'bell', name: 'ベル', colorable: true, def: 'gold' },
+    { id: 'ribbon', name: 'リボン', colorable: true, def: 'red' },
+    { id: 'candy', name: 'キャンディケイン', colorable: true, def: 'red' },
+    { id: 'stocking', name: '靴下', colorable: true, def: 'red' },
+    { id: 'snowflake', name: '雪の結晶', colorable: true, def: 'silver' },
+    { id: 'gingerman', name: 'ジンジャーマン', colorable: false, def: 'red' },
+    { id: 'present', name: 'プレゼント', colorable: true, def: 'blue' },
+    { id: 'pinecone', name: '松ぼっくり', colorable: false, def: 'gold' },
+    { id: 'reindeer', name: 'トナカイ', colorable: false, def: 'red' },
+    { id: 'topstar', name: 'ツリートップ星', colorable: true, def: 'gold' }
+  ];
+  var CHARM_MAP = {};
+  CHARMS.forEach(function (c) { CHARM_MAP[c.id] = c; });
+  // v11: no colour choice any more — a new charm always gets its type's representative colour (def above).
+  // Old saves keep the colour they were stored with.
+  function charmColorOf(type) { return (CHARM_MAP[type] || CHARMS[1]).def; }
+  var CHARM_COLORS = {
+    red:    { name: '赤',   base: '#d62839', light: '#ff8a94', dark: '#6e0d18' },
+    gold:   { name: '金',   base: '#e8b923', light: '#fff2a8', dark: '#7f5800' },
+    silver: { name: '銀',   base: '#c3ccd6', light: '#ffffff', dark: '#5e6976' },
+    blue:   { name: '青',   base: '#2f6fdb', light: '#a6caff', dark: '#10295f' },
+    pink:   { name: 'ピンク', base: '#ff6fae', light: '#ffd0e5', dark: '#9b2460' },
+    green:  { name: '緑',   base: '#2f9e57', light: '#a5ecbd', dark: '#0f4a26' }
+  };
+  var COLOR_IDS = Object.keys(CHARM_COLORS);
+  var SIZES = { S: 13, M: 19, L: 27 };
+  var LIGHT_COLORS = ['warm', 'colorful', 'red', 'gold', 'blue', 'white'];
+  var LIGHT_NAMES = { warm: '暖色', colorful: 'カラフル', red: '赤', gold: '金', blue: '青', white: '白' };
+  var LIGHT_HEX = { warm: '#ffc46b', red: '#ff3d3d', gold: '#ffd23f', blue: '#4aa8ff', white: '#f2f7ff' };
+  var COLORFUL = ['#ff3d3d', '#ffd23f', '#3fd7ff', '#52ff7a', '#ff6be0', '#ff9a3b'];
+  var TREES = ['classic', 'snowy', 'white'];
+  var TREE_NAMES = { classic: 'クラシック緑', snowy: '雪化粧', white: '白ツリー' };
+  var BGS = ['night', 'room', 'snow', 'dusk'];
+  var BG_NAMES = { night: '夜空', room: '暖かい室内', snow: '雪景色', dusk: '夕暮れ' };
+  // v10: the blink modes (常灯 / ゆっくり点滅 / キラキラ) were removed (no setting).
+  // v13: when lit, EVERY wire twinkles: a gentle brightness wave runs along the wire (bulb i is a phase step behind
+  // bulb i-1). Period 2.4 s per bulb, wave length 8 bulbs (the crest moves ~3.3 bulbs/s), brightness 0.3 .. 1.
+  // Single colours keep their colour; colorful also keeps its colour shift. The export is drawn at full brightness.
+  var LIGHT_PERIOD = 2.4, LIGHT_WAVE = 8, LIGHT_MIN = 0.3;
+  // v10: new charms always get the standard size; saved charms keep their saved S / M / L.
+  var DEFAULT_SIZE = 'M';
+  // v12: every placed charm is drawn at ONE bigger size: 1.4x the old standard (M = 19 -> 26.6; top star x1.5).
+  // A saved charm's size ('S' / 'L') is kept in the data but no longer used for drawing or hit testing.
+  var CHARM_SCALE = 1.4, CHARM_R = SIZES.M * CHARM_SCALE;
+  // v10: 「もどす」 history depth (charm place / move / delete, wire add; v11: no recolour)
+  var HISTORY_MAX = 50;
+  // v4 photo mode
+  var SCENES = ['tree', 'photo'];
+  var PHOTO_MAX = 2048, ZOOM_MIN = 0.5, ZOOM_MAX = 4;
+  // v5: the photo sits on the snowscape scene, contain-fitted at 92% of the view (whole photo visible)
+  var PHOTO_FIT = 0.92, PHOTO_BACKDROP = 'snow';
+  // v6: photo mode has its own background choice (default = the v5 snowscape). Display names differ from the tree's.
+  // v7: 「家の中」 removed from the photo choices (snow falling indoors looked odd). Saved 'room' -> snowscape
+  // via the PHOTO_BGS checks below. The fireplace drawing code stays (unreachable from photo mode for now).
+  var PHOTO_BGS = ['snow', 'night', 'dusk'];
+  var PHOTO_BG_NAMES = { snow: '雪景色', night: '夜景', dusk: '夕暮れ' };
+  // v8: what gets decorated (the 対象). The 3 trees + 3 new Canvas figures are "drawn" targets: they live in the
+  // `tree` field with scene = 'tree' (the name is kept so v1-v7 saves and code keep working). The image target is
+  // scene = 'photo'. Each target keeps its own charms / wires (active set in state.charms/wires, others in decos).
+  var FIGURES = ['snowman', 'reindeer', 'bonsai'];
+  var DRAWN = TREES.concat(FIGURES);
+  var TARGETS = DRAWN.concat(['photo']);
+  var TARGET_NAMES = { classic: 'ツリー（クラシック）', snowy: 'ツリー（雪化粧）', white: '白ツリー', snowman: '雪だるま',
+    reindeer: 'トナカイ', bonsai: '盆栽（松）', photo: '画像アップロード' };
+  // where a tap may put a charm (used in the 「…の上をタップして飾ってね」 hint)
+  var TARGET_SPOTS = { classic: 'ツリー', snowy: 'ツリー', white: 'ツリー', snowman: '雪だるま', reindeer: 'トナカイの体か頭',
+    bonsai: '盆栽の葉か鉢', photo: '写真' };
+
+  var TREE = {
+    cx: 270,
+    tiers: [
+      { topY: 110, botY: 290, halfW: 108 },
+      { topY: 210, botY: 420, halfW: 152 },
+      { topY: 330, botY: 550, halfW: 192 },
+      { topY: 450, botY: 670, halfW: 228 }
+    ],
+    trunk: { x: 248, y: 668, w: 44, h: 56 },
+    pot: { x: 214, y: 716, w: 112, h: 56 }
+  };
+  // v8 figures. The same numbers drive the drawing and the 「対象内」 hit zones, so what you see is what accepts charms.
+  var SNOWMAN = { top: { x: 270, y: 350, r: 108 }, bot: { x: 270, y: 590, r: 160 } };
+  var REINDEER = {
+    body: { x: 320, y: 470, rx: 150, ry: 80 },
+    neck: { x1: 222, y1: 440, x2: 168, y2: 330, r: 38 },
+    head: { x: 150, y: 298, rx: 54, ry: 42 },
+    snout: { x: 100, y: 318, rx: 36, ry: 27 },
+    legTop: 500, legBot: 736,
+    legs: [{ x: 252, far: true }, { x: 424, far: true }, { x: 214 }, { x: 386 }]
+  };
+  var BONSAI = {
+    pads: [{ x: 268, y: 228, rx: 96, ry: 46 }, { x: 148, y: 326, rx: 104, ry: 44 }, { x: 380, y: 398, rx: 112, ry: 46 },
+      { x: 160, y: 492, rx: 92, ry: 40 }, { x: 374, y: 532, rx: 68, ry: 30 }],
+    pot: [[132, 648], [408, 648], [408, 668], [384, 735], [156, 735], [132, 668]],
+    trunk: [[300, 652], [262, 600], [242, 548], [276, 488], [300, 440], [262, 382], [238, 330], [258, 268]]
+  };
+  // hit zones: c = circle, e = ellipse, cap = capsule (thick segment), poly = polygon
+  var ZONES = {
+    snowman: [{ k: 'c', x: SNOWMAN.top.x, y: SNOWMAN.top.y, r: SNOWMAN.top.r }, { k: 'c', x: SNOWMAN.bot.x, y: SNOWMAN.bot.y, r: SNOWMAN.bot.r }],
+    reindeer: [{ k: 'e', x: REINDEER.body.x, y: REINDEER.body.y, rx: REINDEER.body.rx, ry: REINDEER.body.ry },
+      { k: 'cap', x1: REINDEER.neck.x1, y1: REINDEER.neck.y1, x2: REINDEER.neck.x2, y2: REINDEER.neck.y2, r: REINDEER.neck.r },
+      { k: 'e', x: REINDEER.head.x, y: REINDEER.head.y, rx: REINDEER.head.rx, ry: REINDEER.head.ry },
+      { k: 'e', x: REINDEER.snout.x, y: REINDEER.snout.y, rx: REINDEER.snout.rx, ry: REINDEER.snout.ry }],
+    bonsai: BONSAI.pads.map(function (p) { return { k: 'e', x: p.x, y: p.y, rx: p.rx, ry: p.ry }; })
+      .concat([{ k: 'poly', p: BONSAI.pot }])
+  };
+
+  /* ---------- helpers ---------- */
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+  function round1(v) { return Math.round(v * 10) / 10; }
+  function hash01(n) { var x = Math.sin(n) * 43758.5453123; return x - Math.floor(x); }
+  function rng(seed) {
+    var a = seed >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      var t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function hexToRgb(h) {
+    var n = parseInt(h.slice(1), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+  function rgba(h, a) { var c = hexToRgb(h); return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + clamp(a, 0, 1).toFixed(3) + ')'; }
+
+  /* ---------- wires & bulbs ---------- */
+  function pathLength(pts) {
+    var L = 0;
+    for (var i = 1; i < pts.length; i++) L += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+    return L;
+  }
+  // Bulbs at arc-length 0, s, 2s, ... along the polyline (s = 18 logical px by default).
+  function placeBulbs(pts, spacing) {
+    spacing = spacing || BULB_SPACING;
+    var out = [];
+    if (!pts || !pts.length) return out;
+    out.push({ x: pts[0].x, y: pts[0].y, i: 0 });
+    var need = spacing;
+    for (var k = 1; k < pts.length; k++) {
+      var a = pts[k - 1], b = pts[k];
+      var dx = b.x - a.x, dy = b.y - a.y, seg = Math.hypot(dx, dy), pos = 0;
+      if (seg === 0) continue;
+      while (seg - pos >= need - 1e-9) {
+        pos += need;
+        var f = pos / seg;
+        out.push({ x: a.x + dx * f, y: a.y + dy * f, i: out.length });
+        need = spacing;
+      }
+      need -= (seg - pos);
+    }
+    return out;
+  }
+  function bulbColor(color, i, shift) {
+    if (color === 'colorful') return COLORFUL[((i + (shift || 0)) % COLORFUL.length + COLORFUL.length) % COLORFUL.length];
+    return LIGHT_HEX[color] || LIGHT_HEX.warm;
+  }
+  // v13: LIGHT_MIN..1 brightness of bulb i at time t (seconds). seed = per-wire phase offset (wire id) so wires
+  // don't pulse in lock-step. The crest travels from the start of the wire towards its end.
+  function bulbBrightness(i, t, seed) {
+    var ph = 2 * Math.PI * ((t || 0) / LIGHT_PERIOD - i / LIGHT_WAVE + (seed || 0) * 0.37);
+    var k = 0.5 + 0.5 * Math.cos(ph);
+    return LIGHT_MIN + (1 - LIGHT_MIN) * k * k * (3 - 2 * k); // smoothstep: soft crest, short dim dip
+  }
+
+  /* ---------- geometry / hit tests ---------- */
+  function isOnTree(x, y, margin) {
+    margin = margin == null ? 14 : margin;
+    var cx = TREE.cx;
+    for (var k = 0; k < TREE.tiers.length; k++) {
+      var t = TREE.tiers[k];
+      if (y < t.topY - margin || y > t.botY + margin) continue;
+      var f = clamp((y - t.topY) / (t.botY - t.topY), 0, 1);
+      if (Math.abs(x - cx) <= t.halfW * f + margin) return true;
+    }
+    var top = TREE.tiers[0];
+    if (y >= top.topY - 44 && y <= top.topY + 10 && Math.abs(x - cx) <= 34) return true; // tree-top star spot
+    var tr = TREE.trunk, p = TREE.pot;
+    if (x >= tr.x - margin && x <= tr.x + tr.w + margin && y >= tr.y && y <= tr.y + tr.h) return true;
+    if (x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h) return true;
+    return false;
+  }
+  // v8: generalised 「対象内」 test. Trees keep isOnTree (margin 14); figures use their zones (small margin 4);
+  // the image target accepts the whole view (as v4-v7 photo mode).
+  function inPoly(pts, x, y) {
+    var inside = false;
+    for (var i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      var xi = pts[i][0], yi = pts[i][1], xj = pts[j][0], yj = pts[j][1];
+      if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) inside = !inside;
+    }
+    return inside;
+  }
+  function inZone(z, x, y, m) {
+    if (z.k === 'c') return Math.hypot(x - z.x, y - z.y) <= z.r + m;
+    if (z.k === 'e') { var dx = (x - z.x) / (z.rx + m), dy = (y - z.y) / (z.ry + m); return dx * dx + dy * dy <= 1; }
+    if (z.k === 'cap') return distToSeg(x, y, { x: z.x1, y: z.y1 }, { x: z.x2, y: z.y2 }) <= z.r + m;
+    if (z.k === 'poly') return inPoly(z.p, x, y);
+    return false;
+  }
+  function isOnTarget(target, x, y, margin) {
+    if (target === 'photo') return x >= 0 && x <= W && y >= 0 && y <= H;
+    if (TREES.indexOf(target) >= 0) return isOnTree(x, y, margin);
+    var zs = ZONES[target];
+    if (!zs) return false;
+    margin = margin == null ? 4 : margin;
+    for (var i = 0; i < zs.length; i++) if (inZone(zs[i], x, y, margin)) return true;
+    return false;
+  }
+  function charmRadius(c) { return CHARM_R * (c && c.type === 'topstar' ? 1.5 : 1); }
+  function hitCharm(charms, x, y) {
+    for (var i = charms.length - 1; i >= 0; i--) {
+      var c = charms[i];
+      if (Math.hypot(c.x - x, c.y - y) <= charmRadius(c) * 1.15 + 4) return c;
+    }
+    return null;
+  }
+  function distToSeg(px, py, a, b) {
+    var dx = b.x - a.x, dy = b.y - a.y, L2 = dx * dx + dy * dy;
+    var t = L2 ? clamp(((px - a.x) * dx + (py - a.y) * dy) / L2, 0, 1) : 0;
+    return Math.hypot(px - (a.x + dx * t), py - (a.y + dy * t));
+  }
+  function distToWire(w, x, y) {
+    var p = w.points;
+    if (!p.length) return Infinity;
+    if (p.length === 1) return Math.hypot(p[0].x - x, p[0].y - y);
+    var m = Infinity;
+    for (var i = 1; i < p.length; i++) m = Math.min(m, distToSeg(x, y, p[i - 1], p[i]));
+    return m;
+  }
+  function findWireAt(wires, x, y, tol) {
+    tol = tol || 14;
+    for (var i = wires.length - 1; i >= 0; i--) if (distToWire(wires[i], x, y) <= tol) return wires[i];
+    return null;
+  }
+
+  /* ---------- state ---------- */
+  // v4: `charms`/`wires` are always the decorations of the ACTIVE scene; `alt` holds the other scene's set.
+  // `photo` = position/zoom of the photo, `photoSig` = small fingerprint of the photo the photo-set belongs to.
+  // The photo pixels themselves are never part of the state (so never saved).
+  // v8: `alt` (the other scene's set) became `decos` = { <target>: { charms, wires } } for every NON-active target.
+  function defaultPhotoAdj() { return { z: 1, x: 0, y: 0 }; }
+  function defaultState() {
+    // v10: no snow / blink / bgm fields any more (snow follows the background, v13: lit bulbs always twinkle, BGM is always on)
+    return { v: 2, tree: 'classic', bg: 'night', lit: true, charms: [], wires: [], nextId: 1,
+      scene: 'tree', decos: {}, photo: defaultPhotoAdj(), photoSig: '', photoBg: PHOTO_BACKDROP };
+  }
+  function targetOf(s) {
+    if (s && s.scene === 'photo') return 'photo';
+    return s && DRAWN.indexOf(s.tree) >= 0 ? s.tree : 'classic';
+  }
+  function num(v) { return typeof v === 'number' && isFinite(v); }
+  function parseCharms(arr, out, ids) {
+    (Array.isArray(arr) ? arr : []).slice(0, 400).forEach(function (c) {
+      if (!c || !CHARM_MAP[c.type] || !num(c.x) || !num(c.y)) return;
+      var id = (num(c.id) && c.id > 0) ? Math.floor(c.id) : 0;
+      var ch = {
+        id: id, type: c.type,
+        color: CHARM_COLORS[c.color] ? c.color : CHARM_MAP[c.type].def,
+        size: SIZES[c.size] ? c.size : 'M',
+        x: clamp(c.x, 0, W), y: clamp(c.y, 0, H)
+      };
+      out.push(ch);
+      ids.max = Math.max(ids.max, id);
+    });
+  }
+  function parseWires(arr, out, ids) {
+    (Array.isArray(arr) ? arr : []).slice(0, 120).forEach(function (w) {
+      if (!w || LIGHT_COLORS.indexOf(w.color) < 0) return;
+      var pts = [];
+      if (Array.isArray(w.p)) {
+        for (var i = 0; i + 1 < w.p.length && pts.length < 3000; i += 2) {
+          if (num(w.p[i]) && num(w.p[i + 1])) pts.push({ x: clamp(w.p[i], 0, W), y: clamp(w.p[i + 1], 0, H) });
+        }
+      } else if (Array.isArray(w.points)) {
+        w.points.slice(0, 3000).forEach(function (p) { if (p && num(p.x) && num(p.y)) pts.push({ x: clamp(p.x, 0, W), y: clamp(p.y, 0, H) }); });
+      }
+      if (!pts.length) return;
+      var id = (num(w.id) && w.id > 0) ? Math.floor(w.id) : 0;
+      out.push({ id: id, color: w.color, points: pts });
+      ids.max = Math.max(ids.max, id);
+    });
+  }
+  function sanitize(o) {
+    var s = defaultState();
+    if (!o || typeof o !== 'object') return s;
+    if (DRAWN.indexOf(o.tree) >= 0) s.tree = o.tree; // v8: + snowman / reindeer / bonsai
+    if (BGS.indexOf(o.bg) >= 0) s.bg = o.bg;
+    if (typeof o.lit === 'boolean') s.lit = o.lit; // v10: an old blink mode just means "lit" (v13: lit = the twinkle wave)
+    // v10: saved snow / blink / bgm settings are ignored (snow = background, no blink setting, BGM always on)
+    if (SCENES.indexOf(o.scene) >= 0) s.scene = o.scene; // v4 (older saves: tree)
+    if (PHOTO_BGS.indexOf(o.photoBg) >= 0) s.photoBg = o.photoBg; // v6 (older saves: snowscape; v7: 'room' too)
+    var ids = { max: 0 };
+    parseCharms(o.charms, s.charms, ids);
+    parseWires(o.wires, s.wires, ids);
+    // v8: top-level charms/wires = the active target. Other targets come from `decos`; a v4-v7 save has `alt`
+    // instead = the other scene's set -> tree side goes to the saved tree kind, photo side to the image target.
+    var cur = targetOf(s);
+    var parseSet = function (target, src) {
+      if (!src || typeof src !== 'object' || target === cur) return;
+      var set = { charms: [], wires: [] };
+      parseCharms(src.charms, set.charms, ids); parseWires(src.wires, set.wires, ids);
+      if (set.charms.length || set.wires.length) s.decos[target] = set;
+    };
+    if (o.decos && typeof o.decos === 'object') {
+      TARGETS.forEach(function (t) { if (Object.prototype.hasOwnProperty.call(o.decos, t)) parseSet(t, o.decos[t]); });
+    } else if (o.alt && typeof o.alt === 'object') {
+      parseSet(s.scene === 'photo' ? s.tree : 'photo', o.alt);
+    }
+    if (o.photo && typeof o.photo === 'object') {
+      if (num(o.photo.z)) s.photo.z = clamp(o.photo.z, ZOOM_MIN, ZOOM_MAX);
+      if (num(o.photo.x)) s.photo.x = clamp(o.photo.x, -4000, 4000);
+      if (num(o.photo.y)) s.photo.y = clamp(o.photo.y, -4000, 4000);
+    }
+    if (typeof o.photoSig === 'string' && o.photoSig.length <= 64 && /^[0-9a-z:x]*$/.test(o.photoSig)) s.photoSig = o.photoSig;
+    // give any missing / duplicate ids fresh numbers (ids are unique across all targets)
+    var seen = {}, maxId = ids.max, all = s.charms.concat(s.wires);
+    TARGETS.forEach(function (t) { var d = s.decos[t]; if (d) all = all.concat(d.charms, d.wires); });
+    all.forEach(function (it) {
+      if (!it.id || seen[it.id]) it.id = ++maxId;
+      seen[it.id] = true;
+    });
+    s.nextId = maxId + 1;
+    return s;
+  }
+  function serCharms(list) { return list.map(function (c) { return { id: c.id, type: c.type, color: c.color, size: c.size, x: round1(c.x), y: round1(c.y) }; }); }
+  function serWires(list) {
+    return list.map(function (w) {
+      var p = [];
+      w.points.forEach(function (q) { p.push(round1(q.x), round1(q.y)); });
+      return { id: w.id, color: w.color, p: p };
+    });
+  }
+  function serialize(s) {
+    var ph = s.photo || defaultPhotoAdj(), cur = targetOf(s), decos = {};
+    TARGETS.forEach(function (t) { // only non-empty sets of the non-active targets
+      var d = s.decos && s.decos[t];
+      if (t !== cur && d && (d.charms.length || d.wires.length)) decos[t] = { charms: serCharms(d.charms), wires: serWires(d.wires) };
+    });
+    return JSON.stringify({
+      v: 2, tree: s.tree, bg: s.bg, lit: s.lit,
+      charms: serCharms(s.charms),
+      wires: serWires(s.wires),
+      scene: s.scene === 'photo' ? 'photo' : 'tree',
+      decos: decos,
+      photo: { z: Math.round(ph.z * 1000) / 1000, x: round1(ph.x), y: round1(ph.y) },
+      photoSig: s.photoSig || '',
+      photoBg: PHOTO_BGS.indexOf(s.photoBg) >= 0 ? s.photoBg : PHOTO_BACKDROP
+    });
+  }
+
+  /* ---------- v4 photo mode: pure helpers ---------- */
+  // Downscale so the long side is <= max (never upscales). Aspect ratio kept.
+  function fitWithin(w, h, max) {
+    max = max || PHOTO_MAX;
+    var L = Math.max(w, h);
+    if (!(L > max)) return { w: w, h: h, scale: 1 };
+    var k = max / L;
+    return { w: Math.max(1, Math.round(w * k)), h: Math.max(1, Math.round(h * k)), scale: k };
+  }
+  // v5: where the photo goes in the 540x960 logical view: contain-fit into 92% of the view (never cropped at
+  // zoom 1), times zoom, shifted by (x, y). Zooming in can still make it fill / overflow the view.
+  function fitRect(pw, ph, adj) {
+    adj = adj || defaultPhotoAdj();
+    var k = Math.min(W / pw, H / ph) * PHOTO_FIT * (adj.z || 1);
+    var w = pw * k, h = ph * k;
+    return { x: W / 2 + (adj.x || 0) - w / 2, y: H / 2 + (adj.y || 0) - h / 2, w: w, h: h, scale: k };
+  }
+  // Keep zoom in range and keep at least 60 logical px of the photo inside the view.
+  function clampAdjust(adj, pw, ph) {
+    var z = clamp(num(adj.z) ? adj.z : 1, ZOOM_MIN, ZOOM_MAX);
+    var r = fitRect(pw, ph, { z: z, x: 0, y: 0 });
+    var mx = Math.max(0, (r.w + W) / 2 - 60), my = Math.max(0, (r.h + H) / 2 - 60);
+    return { z: z, x: clamp(num(adj.x) ? adj.x : 0, -mx, mx), y: clamp(num(adj.y) ? adj.y : 0, -my, my) };
+  }
+  // v5: does an RGBA buffer contain (partly) transparent pixels? (PNG with alpha etc.) Such photos are
+  // composited over the snowscape like any other photo; this only decides the toast wording.
+  function hasTransparency(rgba) {
+    for (var i = 3; i < rgba.length; i += 4) if (rgba[i] < 250) return true;
+    return false;
+  }
+  // Can a charm be placed at (x, y)? v8: inside the active target's silhouette (photo: anywhere in the view).
+  function canPlaceCharm(s, x, y) {
+    return isOnTarget(targetOf(s), x, y);
+  }
+  // v8: switch the active target; every target keeps its own decorations (active set <-> decos[target]).
+  function setTarget(s, target) {
+    if (TARGETS.indexOf(target) < 0) return s;
+    var cur = targetOf(s);
+    if (!s.decos) s.decos = {};
+    if (cur === target) return s;
+    if (s.charms.length || s.wires.length) s.decos[cur] = { charms: s.charms, wires: s.wires }; else delete s.decos[cur];
+    var nx = s.decos[target] || { charms: [], wires: [] };
+    delete s.decos[target];
+    s.charms = nx.charms; s.wires = nx.wires;
+    if (target === 'photo') s.scene = 'photo'; else { s.scene = 'tree'; s.tree = target; }
+    return s;
+  }
+  // v4 API kept: 'photo' = the image target, 'tree' = back to the last drawn target (s.tree).
+  function setScene(s, scene) {
+    if (SCENES.indexOf(scene) < 0) return s;
+    return setTarget(s, scene === 'photo' ? 'photo' : targetOf({ tree: s.tree }));
+  }
+  function decoOf(s, target) {
+    if (target === targetOf(s)) return { charms: s.charms, wires: s.wires };
+    return (s.decos && s.decos[target]) || { charms: [], wires: [] };
+  }
+  // v8: a read-only view of the state showing `target` (for the 対象選択 preview / thumbnails). Never saved.
+  function viewOf(s, target) {
+    var v = {}, k, d = decoOf(s, target);
+    for (k in s) if (Object.prototype.hasOwnProperty.call(s, k)) v[k] = s[k];
+    v.charms = d.charms; v.wires = d.wires;
+    if (target === 'photo') v.scene = 'photo'; else { v.scene = 'tree'; v.tree = DRAWN.indexOf(target) >= 0 ? target : 'classic'; }
+    return v;
+  }
+  function photoDeco(s) { return decoOf(s, 'photo'); }
+  // A different photo was chosen: the photo decorations + adjustment start over. Other targets untouched.
+  function resetPhotoDeco(s, sig) {
+    if (s.scene === 'photo') { s.charms = []; s.wires = []; } else if (s.decos) { delete s.decos.photo; }
+    s.photo = defaultPhotoAdj();
+    s.photoSig = sig || '';
+    return s;
+  }
+  // Does choosing a photo with fingerprint `sig` throw away existing photo decorations?
+  function photoChangeNeedsConfirm(s, sig) {
+    var d = photoDeco(s);
+    return !!(s.photoSig && s.photoSig !== sig && (d.charms.length || d.wires.length));
+  }
+  // Fingerprint (not the image): size + FNV-1a over a tiny RGB thumbnail (quantized). Lets a re-selected
+  // photo be recognised after a reload so its saved decorations come back.
+  function photoSignature(w, h, rgba) {
+    var x = 0x811c9dc5;
+    for (var i = 0; i < rgba.length; i++) {
+      if ((i & 3) === 3) continue;
+      x ^= (rgba[i] >> 4); x = Math.imul(x, 0x01000193) >>> 0;
+    }
+    return Math.round(w) + 'x' + Math.round(h) + ':' + x.toString(16);
+  }
+  function deserialize(str) {
+    if (typeof str !== 'string' || !str) return defaultState();
+    try { return sanitize(JSON.parse(str)); } catch (e) { return defaultState(); }
+  }
+  function saveTo(storage, s) {
+    try { storage.setItem(STORAGE_KEY, serialize(s)); return true; } catch (e) { return false; }
+  }
+  function loadFrom(storage) {
+    try { return deserialize(storage.getItem(STORAGE_KEY)); } catch (e) { return defaultState(); }
+  }
+
+  /* ---------- share decision ---------- */
+  function chooseShareMethod(nav, file) {
+    try {
+      if (nav && typeof nav.share === 'function' && typeof nav.canShare === 'function' && file &&
+          nav.canShare({ files: [file] })) return 'share';
+    } catch (e) { /* fall through */ }
+    return 'download';
+  }
+
+  /* ================= drawing ================= */
+  function drawBackground(ctx, bg) {
+    var g, r, i;
+    if (bg === 'room') {
+      g = ctx.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0, '#3f1d13'); g.addColorStop(0.6, '#6e3824'); g.addColorStop(1, '#4a2416');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = 'rgba(255,220,170,0.05)';
+      for (i = 0; i < W; i += 36) ctx.fillRect(i, 0, 14, 650);
+      // window
+      ctx.fillStyle = '#2b140b'; ctx.fillRect(28, 140, 142, 186);
+      g = ctx.createLinearGradient(0, 150, 0, 316);
+      g.addColorStop(0, '#0b1538'); g.addColorStop(1, '#2a3a78');
+      ctx.fillStyle = g; ctx.fillRect(38, 150, 122, 166);
+      r = rng(21);
+      ctx.fillStyle = 'rgba(255,255,255,0.8)';
+      for (i = 0; i < 26; i++) { ctx.beginPath(); ctx.arc(40 + r() * 118, 152 + r() * 160, 0.8 + r() * 1.4, 0, Math.PI * 2); ctx.fill(); }
+      ctx.fillStyle = '#eef3ff'; ctx.fillRect(38, 300, 122, 16);
+      ctx.fillStyle = '#2b140b'; ctx.fillRect(96, 150, 6, 166); ctx.fillRect(38, 228, 122, 6);
+      // wainscot
+      ctx.fillStyle = '#3a1c10'; ctx.fillRect(0, 640, W, 125);
+      ctx.strokeStyle = 'rgba(255,200,140,0.12)'; ctx.lineWidth = 2;
+      for (i = 10; i < W; i += 90) ctx.strokeRect(i, 656, 70, 92);
+      // floor
+      g = ctx.createLinearGradient(0, 765, 0, H);
+      g.addColorStop(0, '#6b3e1d'); g.addColorStop(1, '#3d2210');
+      ctx.fillStyle = g; ctx.fillRect(0, 765, W, H - 765);
+      ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = 1.5;
+      for (i = 790; i < H; i += 30) { ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(W, i); ctx.stroke(); }
+      // rug
+      ctx.fillStyle = '#c9a24a'; ctx.beginPath(); ctx.ellipse(270, 790, 214, 50, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#8a1f27'; ctx.beginPath(); ctx.ellipse(270, 790, 204, 44, 0, 0, Math.PI * 2); ctx.fill();
+      // warm glow
+      g = ctx.createRadialGradient(270, 460, 10, 270, 460, 430);
+      g.addColorStop(0, 'rgba(255,190,100,0.28)'); g.addColorStop(1, 'rgba(255,190,100,0)');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    } else if (bg === 'snow') {
+      g = ctx.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0, '#8fb2d8'); g.addColorStop(0.5, '#cfe0f2'); g.addColorStop(1, '#f2f6fc');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = '#c3d3e7';
+      ctx.beginPath(); ctx.moveTo(0, 640);
+      ctx.lineTo(70, 560); ctx.lineTo(140, 610); ctx.lineTo(230, 520); ctx.lineTo(330, 600); ctx.lineTo(420, 540); ctx.lineTo(W, 610);
+      ctx.lineTo(W, 700); ctx.lineTo(0, 700); ctx.closePath(); ctx.fill();
+      r = rng(33);
+      ctx.fillStyle = 'rgba(96,126,160,0.75)';
+      for (i = 0; i < 18; i++) {
+        var px = r() * W, ph = 26 + r() * 30, py = 655 + r() * 30;
+        ctx.beginPath(); ctx.moveTo(px, py - ph); ctx.lineTo(px + ph * 0.32, py); ctx.lineTo(px - ph * 0.32, py); ctx.closePath(); ctx.fill();
+      }
+      ctx.fillStyle = '#e6eef9';
+      ctx.beginPath(); ctx.moveTo(0, 690); ctx.quadraticCurveTo(160, 650, 300, 690); ctx.quadraticCurveTo(430, 725, W, 680); ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.fill();
+      g = ctx.createLinearGradient(0, 740, 0, H);
+      g.addColorStop(0, '#fbfdff'); g.addColorStop(1, '#dfe8f5');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.moveTo(0, 760); ctx.quadraticCurveTo(270, 725, W, 760); ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.fill();
+    } else if (bg === 'dusk') {
+      g = ctx.createLinearGradient(0, 0, 0, 760);
+      g.addColorStop(0, '#1b1340'); g.addColorStop(0.35, '#4b2463'); g.addColorStop(0.62, '#a8406b');
+      g.addColorStop(0.82, '#f0864a'); g.addColorStop(1, '#ffc27a');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+      r = rng(44); ctx.fillStyle = 'rgba(255,255,255,0.8)';
+      for (i = 0; i < 40; i++) { ctx.beginPath(); ctx.arc(r() * W, r() * 260, 0.4 + r() * 1.1, 0, Math.PI * 2); ctx.fill(); }
+      g = ctx.createRadialGradient(410, 720, 10, 410, 720, 160);
+      g.addColorStop(0, 'rgba(255,220,160,0.75)'); g.addColorStop(1, 'rgba(255,220,160,0)');
+      ctx.fillStyle = g; ctx.fillRect(0, 500, W, 300);
+      ctx.fillStyle = '#ffe2b0'; ctx.beginPath(); ctx.arc(410, 724, 42, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#3b1d48';
+      ctx.beginPath(); ctx.moveTo(0, 700); ctx.quadraticCurveTo(120, 650, 240, 705); ctx.quadraticCurveTo(380, 670, W, 712); ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.fill();
+      ctx.fillStyle = '#241231';
+      ctx.beginPath(); ctx.moveTo(0, 760); ctx.quadraticCurveTo(270, 728, W, 760); ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,200,220,0.25)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(0, 760); ctx.quadraticCurveTo(270, 728, W, 760); ctx.stroke();
+    } else { // night
+      g = ctx.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0, '#050920'); g.addColorStop(0.55, '#15214d'); g.addColorStop(0.8, '#2a356a'); g.addColorStop(1, '#38457a');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+      r = rng(11);
+      for (i = 0; i < 150; i++) {
+        ctx.fillStyle = 'rgba(255,255,255,' + (0.35 + r() * 0.65).toFixed(2) + ')';
+        ctx.beginPath(); ctx.arc(r() * W, r() * H * 0.72, 0.3 + r() * 1.3, 0, Math.PI * 2); ctx.fill();
+      }
+      g = ctx.createRadialGradient(445, 120, 10, 445, 120, 90);
+      g.addColorStop(0, 'rgba(255,248,215,0.35)'); g.addColorStop(1, 'rgba(255,248,215,0)');
+      ctx.fillStyle = g; ctx.fillRect(345, 20, 200, 200);
+      ctx.fillStyle = '#fff6d2'; ctx.beginPath(); ctx.arc(445, 120, 26, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(200,190,150,0.35)';
+      ctx.beginPath(); ctx.arc(437, 113, 6, 0, Math.PI * 2); ctx.arc(454, 130, 4, 0, Math.PI * 2); ctx.fill();
+      g = ctx.createLinearGradient(0, 740, 0, H);
+      g.addColorStop(0, '#dfe7f7'); g.addColorStop(1, '#93a5cf');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.moveTo(0, 772); ctx.quadraticCurveTo(W / 2, 732, W, 772); ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.fill();
+    }
+  }
+
+  function tierPath(ctx, t, dy) {
+    var cx = TREE.cx, hw = t.halfW, h = t.botY - t.topY, by = t.botY + (dy || 0);
+    ctx.beginPath();
+    ctx.moveTo(cx, t.topY);
+    ctx.quadraticCurveTo(cx + hw * 0.42, t.topY + h * 0.55, cx + hw, by);
+    var n = Math.max(4, Math.round(hw * 2 / 38)), w = 2 * hw / n;
+    for (var i = 0; i < n; i++) {
+      var x0 = cx + hw - i * w, x1 = x0 - w;
+      ctx.quadraticCurveTo((x0 + x1) / 2, by + 15, x1, by);
+    }
+    ctx.quadraticCurveTo(cx - hw * 0.42, t.topY + h * 0.55, cx, t.topY);
+    ctx.closePath();
+  }
+
+  function drawTree(ctx, kind) {
+    var cx = TREE.cx, i, k;
+    // ground shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.32)';
+    ctx.beginPath(); ctx.ellipse(cx, 772, 96, 13, 0, 0, Math.PI * 2); ctx.fill();
+    // trunk
+    var tr = TREE.trunk, g = ctx.createLinearGradient(tr.x, 0, tr.x + tr.w, 0);
+    g.addColorStop(0, '#3e2412'); g.addColorStop(0.5, '#6e4322'); g.addColorStop(1, '#341d0e');
+    ctx.fillStyle = g; ctx.fillRect(tr.x, tr.y, tr.w, tr.h);
+    // pot
+    var p = TREE.pot;
+    g = ctx.createLinearGradient(p.x, 0, p.x + p.w, 0);
+    g.addColorStop(0, '#6e1018'); g.addColorStop(0.45, '#c22a35'); g.addColorStop(1, '#5e0d14');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x + p.w, p.y); ctx.lineTo(p.x + p.w - 12, p.y + p.h); ctx.lineTo(p.x + 12, p.y + p.h); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#e3b443'; ctx.fillRect(p.x - 4, p.y - 2, p.w + 8, 12);
+    ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.fillRect(p.x - 4, p.y - 2, p.w + 8, 3);
+
+    var pal = kind === 'white'
+      ? { a: '#b7c6d4', b: '#f6f9fc', c: '#a3b4c5', needle: 'rgba(150,170,195,0.55)', hi: 'rgba(255,255,255,0.9)' }
+      : kind === 'snowy'
+        ? { a: '#0d4430', b: '#1f7048', c: '#0a3324', needle: 'rgba(8,40,26,0.55)', hi: 'rgba(120,200,150,0.35)' }
+        : { a: '#0d4a25', b: '#23853f', c: '#0a3a1c', needle: 'rgba(6,40,18,0.55)', hi: 'rgba(130,220,120,0.35)' };
+    var tiers = TREE.tiers;
+    for (k = tiers.length - 1; k >= 0; k--) {
+      var t = tiers[k];
+      ctx.save();
+      if (k < tiers.length - 1) { ctx.shadowColor = 'rgba(0,0,0,0.4)'; ctx.shadowBlur = 12; ctx.shadowOffsetY = 5; }
+      g = ctx.createLinearGradient(cx - t.halfW, 0, cx + t.halfW, 0);
+      g.addColorStop(0, pal.a); g.addColorStop(0.42, pal.b); g.addColorStop(1, pal.c);
+      ctx.fillStyle = g; tierPath(ctx, t); ctx.fill();
+      ctx.restore();
+      ctx.save(); tierPath(ctx, t); ctx.clip();
+      var r = rng(100 + k), hgt = t.botY - t.topY;
+      ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+      for (i = 0; i < 70; i++) {
+        var fy = r(), y = t.topY + fy * (hgt + 10), half = t.halfW * fy;
+        var x = cx + (r() * 2 - 1) * half;
+        ctx.strokeStyle = r() < 0.6 ? pal.needle : pal.hi;
+        var len = 6 + r() * 8, dir = x < cx ? -1 : 1;
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + dir * len * 0.7, y + len * 0.6); ctx.stroke();
+      }
+      // shade at the top of each tier
+      g = ctx.createLinearGradient(0, t.topY, 0, t.botY + 15);
+      g.addColorStop(0, 'rgba(255,255,255,0.06)'); g.addColorStop(1, 'rgba(0,0,0,0.22)');
+      ctx.fillStyle = g; ctx.fillRect(cx - t.halfW, t.topY, t.halfW * 2, hgt + 20);
+      if (kind === 'snowy') {
+        ctx.fillStyle = 'rgba(248,252,255,0.95)';
+        var n = Math.max(4, Math.round(t.halfW * 2 / 38)), w = 2 * t.halfW / n;
+        for (i = 0; i < n; i++) {
+          var x0 = cx + t.halfW - i * w, x1 = x0 - w, mx = (x0 + x1) / 2;
+          ctx.beginPath();
+          ctx.moveTo(x0, t.botY - 1);
+          ctx.quadraticCurveTo(mx, t.botY + 15, x1, t.botY - 1);
+          ctx.quadraticCurveTo(mx, t.botY - 4 - r() * 6, x0, t.botY - 1);
+          ctx.fill();
+        }
+        // drifts on the slopes
+        for (i = 0; i < 9; i++) {
+          var sy = t.topY + (0.25 + r() * 0.65) * hgt, sh = t.halfW * (sy - t.topY) / hgt;
+          var sx = cx + (r() * 2 - 1) * sh * 0.85;
+          ctx.beginPath(); ctx.ellipse(sx, sy, 10 + r() * 10, 3 + r() * 2, (sx < cx ? -1 : 1) * 0.35, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+      if (kind === 'white') {
+        ctx.fillStyle = 'rgba(255,255,255,0.9)';
+        for (i = 0; i < 16; i++) {
+          var wy = t.topY + r() * hgt, wh = t.halfW * (wy - t.topY) / hgt;
+          ctx.beginPath(); ctx.arc(cx + (r() * 2 - 1) * wh, wy, 0.8 + r() * 1.4, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+    if (kind === 'snowy') { // cap on the apex
+      ctx.fillStyle = '#f8fcff';
+      ctx.beginPath(); ctx.moveTo(cx, TREE.tiers[0].topY - 1);
+      ctx.quadraticCurveTo(cx + 22, 142, cx + 26, 152); ctx.quadraticCurveTo(cx, 146, cx - 26, 152);
+      ctx.quadraticCurveTo(cx - 22, 142, cx, TREE.tiers[0].topY - 1); ctx.fill();
+    }
+  }
+
+  /* ---------- v8 figures (Canvas paths only) ---------- */
+  function snowball(ctx, b) {
+    var g = ctx.createRadialGradient(b.x - b.r * 0.38, b.y - b.r * 0.42, b.r * 0.08, b.x, b.y, b.r);
+    g.addColorStop(0, '#ffffff'); g.addColorStop(0.55, '#eef4fb'); g.addColorStop(1, '#b4c6dc');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(120,145,180,0.45)'; ctx.lineWidth = 2; ctx.stroke();
+  }
+  function coal(ctx, x, y, r) {
+    ctx.fillStyle = '#1d1f26'; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.beginPath(); ctx.arc(x - r * 0.35, y - r * 0.35, r * 0.3, 0, Math.PI * 2); ctx.fill();
+  }
+  function drawSnowman(ctx) {
+    var T = SNOWMAN.top, B = SNOWMAN.bot, i, a;
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    ctx.beginPath(); ctx.ellipse(B.x, B.y + B.r - 4, 150, 16, 0, 0, Math.PI * 2); ctx.fill();
+    // stick arms (behind the body)
+    ctx.strokeStyle = '#5b3a1e'; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.lineWidth = 9;
+    ctx.beginPath(); ctx.moveTo(160, 520); ctx.lineTo(50, 418); ctx.moveTo(380, 520); ctx.lineTo(492, 410); ctx.stroke();
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(84, 450); ctx.lineTo(66, 404); ctx.moveTo(74, 441); ctx.lineTo(34, 444);
+    ctx.moveTo(458, 442); ctx.lineTo(478, 398); ctx.moveTo(468, 433); ctx.lineTo(508, 438);
+    ctx.stroke();
+    snowball(ctx, B);
+    ctx.save(); // soft contact shadow of the head on the body
+    ctx.beginPath(); ctx.arc(B.x, B.y, B.r, 0, Math.PI * 2); ctx.clip();
+    ctx.fillStyle = 'rgba(110,135,175,0.35)'; ctx.beginPath(); ctx.ellipse(T.x, T.y + T.r + 2, 96, 20, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    snowball(ctx, T);
+    // red scarf + hanging tail
+    ctx.fillStyle = '#d62839';
+    ctx.beginPath(); ctx.moveTo(300, 462); ctx.lineTo(334, 466); ctx.lineTo(344, 560); ctx.lineTo(312, 564); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(186, 432); ctx.quadraticCurveTo(270, 482, 354, 432); ctx.lineTo(356, 462);
+    ctx.quadraticCurveTo(270, 514, 184, 462); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#fff3f3'; ctx.lineWidth = 5; ctx.lineCap = 'butt';
+    ctx.beginPath();
+    for (i = 0; i < 3; i++) { var yy = 492 + i * 22; ctx.moveTo(308 + (yy - 466) * 0.08, yy); ctx.lineTo(340 + (yy - 466) * 0.1, yy - 2); }
+    ctx.stroke();
+    ctx.strokeStyle = '#a3172a'; ctx.lineWidth = 2;
+    ctx.beginPath(); for (i = 0; i < 6; i++) { ctx.moveTo(314 + i * 5.5, 563); ctx.lineTo(314 + i * 5.5, 576); } ctx.stroke();
+    // face
+    coal(ctx, 232, 322, 10); coal(ctx, 308, 322, 10);
+    for (i = 0; i < 5; i++) { a = Math.PI * (0.28 + i * 0.11); coal(ctx, 270 + Math.cos(a) * 44, 360 + Math.sin(a) * 30, 5); }
+    var g = ctx.createLinearGradient(0, 350, 0, 380);
+    g.addColorStop(0, '#ffa143'); g.addColorStop(1, '#e0601a');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(264, 350); ctx.lineTo(352, 368); ctx.lineTo(264, 378); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(140,50,0,0.5)'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(286, 356); ctx.lineTo(288, 372); ctx.moveTo(308, 360); ctx.lineTo(309, 372); ctx.stroke();
+    // coal buttons
+    coal(ctx, 270, 520, 9); coal(ctx, 270, 584, 9); coal(ctx, 270, 648, 9);
+    ctx.restore();
+  }
+  function drawReindeer(ctx) {
+    var R = REINDEER, b = R.body, h = R.head, n = R.neck;
+    var fur = '#9a6538', furDark = '#74482a', light = '#c99d6e', antler = '#e3c895';
+    ctx.save();
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    ctx.beginPath(); ctx.ellipse(330, R.legBot + 2, 172, 14, 0, 0, Math.PI * 2); ctx.fill();
+    // legs (far ones darker, drawn first): tapered with a dark hoof
+    R.legs.forEach(function (l) {
+      ctx.fillStyle = l.far ? furDark : fur;
+      ctx.beginPath(); ctx.moveTo(l.x - 17, R.legTop); ctx.lineTo(l.x + 17, R.legTop);
+      ctx.lineTo(l.x + 11, R.legBot - 16); ctx.lineTo(l.x - 11, R.legBot - 16); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#2c1c12'; ctx.beginPath(); ctx.moveTo(l.x - 12, R.legBot - 17); ctx.lineTo(l.x + 12, R.legBot - 17);
+      ctx.lineTo(l.x + 14, R.legBot); ctx.lineTo(l.x - 14, R.legBot); ctx.closePath(); ctx.fill();
+    });
+    // tail
+    ctx.fillStyle = fur; ctx.beginPath(); ctx.ellipse(466, 424, 13, 24, 0.6, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#f4ead8'; ctx.beginPath(); ctx.ellipse(470, 430, 7, 15, 0.6, 0, Math.PI * 2); ctx.fill();
+    // far antler (behind the head)
+    ctx.strokeStyle = '#c4a674'; ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.moveTo(138, 262); ctx.quadraticCurveTo(112, 200, 128, 132);
+    ctx.moveTo(122, 214); ctx.lineTo(88, 186); ctx.moveTo(118, 170); ctx.lineTo(90, 132);
+    ctx.stroke();
+    // body + belly
+    ctx.fillStyle = fur; ctx.beginPath(); ctx.ellipse(b.x, b.y, b.rx, b.ry, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.save(); ctx.beginPath(); ctx.ellipse(b.x, b.y, b.rx, b.ry, 0, 0, Math.PI * 2); ctx.clip();
+    ctx.fillStyle = light; ctx.beginPath(); ctx.ellipse(b.x + 6, b.y + 66, b.rx * 0.82, 42, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.beginPath(); ctx.ellipse(b.x - 10, b.y - 44, b.rx * 0.8, 30, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    // neck
+    ctx.strokeStyle = fur; ctx.lineWidth = n.r * 2;
+    ctx.beginPath(); ctx.moveTo(n.x1, n.y1); ctx.lineTo(n.x2, n.y2); ctx.stroke();
+    ctx.fillStyle = light; ctx.beginPath(); ctx.ellipse(186, 418, 24, 46, 0.45, 0, Math.PI * 2); ctx.fill(); // chest fur
+    // collar with a bell
+    ctx.strokeStyle = '#c8202f'; ctx.lineWidth = 13;
+    ctx.beginPath(); ctx.moveTo(166, 418); ctx.lineTo(238, 384); ctx.stroke();
+    ctx.fillStyle = '#f2c94c'; ctx.beginPath(); ctx.arc(168, 430, 9, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#8a6410'; ctx.beginPath(); ctx.arc(168, 433, 2.4, 0, Math.PI * 2); ctx.fill();
+    // ear
+    ctx.fillStyle = fur; ctx.beginPath(); ctx.ellipse(196, 270, 26, 11, -0.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#e6b9a0'; ctx.beginPath(); ctx.ellipse(198, 270, 15, 5, -0.5, 0, Math.PI * 2); ctx.fill();
+    // head + snout
+    ctx.fillStyle = fur; ctx.beginPath(); ctx.ellipse(h.x, h.y, h.rx, h.ry, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = light; ctx.beginPath(); ctx.ellipse(R.snout.x, R.snout.y, R.snout.rx, R.snout.ry, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#3a2416'; ctx.beginPath(); ctx.ellipse(70, 310, 11, 9, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.4)'; ctx.beginPath(); ctx.arc(67, 306, 3, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(60,35,20,0.55)'; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.moveTo(78, 334); ctx.quadraticCurveTo(94, 340, 108, 334); ctx.stroke();
+    ctx.fillStyle = '#1c1008'; ctx.beginPath(); ctx.arc(146, 288, 6.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(144, 286, 2, 0, Math.PI * 2); ctx.fill();
+    // near antler
+    ctx.strokeStyle = antler; ctx.lineWidth = 9;
+    ctx.beginPath();
+    ctx.moveTo(166, 264); ctx.quadraticCurveTo(192, 196, 230, 112);
+    ctx.moveTo(184, 222); ctx.lineTo(150, 184);
+    ctx.moveTo(198, 186); ctx.lineTo(176, 140);
+    ctx.moveTo(214, 150); ctx.lineTo(254, 124);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(164, 256); ctx.quadraticCurveTo(188, 196, 224, 118); ctx.stroke();
+    ctx.restore();
+  }
+  // smooth trunk: Catmull-Rom through the control points, stroked with a tapering width
+  function catmull(pts, steps) {
+    var out = [], i, s;
+    for (i = 0; i < pts.length - 1; i++) {
+      var p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)];
+      for (s = 0; s < steps; s++) {
+        var t = s / steps, t2 = t * t, t3 = t2 * t;
+        out.push([
+          0.5 * (2 * p1[0] + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3),
+          0.5 * (2 * p1[1] + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3)
+        ]);
+      }
+    }
+    out.push(pts[pts.length - 1]);
+    return out;
+  }
+  function drawPad(ctx, p, seed) {
+    var r = rng(seed), i, u;
+    // dark underside, then lighter clumps on top, then needle strokes
+    ctx.fillStyle = '#163f22';
+    for (i = 0; i <= 8; i++) {
+      u = i / 8 * 2 - 1;
+      ctx.beginPath(); ctx.arc(p.x + u * p.rx * 0.78, p.y + p.ry * 0.18 + u * u * p.ry * 0.12, p.ry * (0.82 - 0.3 * Math.abs(u)), 0, Math.PI * 2); ctx.fill();
+    }
+    var cols = ['#25653a', '#2f7a43', '#3a8c4c'];
+    for (i = 0; i < 16; i++) {
+      u = r() * 2 - 1;
+      var cy = p.y - p.ry * 0.15 - r() * p.ry * 0.35 * (1 - Math.abs(u)), rad = p.ry * (0.38 + r() * 0.24) * (1 - 0.35 * Math.abs(u));
+      ctx.fillStyle = cols[i % 3];
+      ctx.beginPath(); ctx.arc(p.x + u * p.rx * 0.78, cy, rad, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+    for (i = 0; i < 46; i++) {
+      u = r() * 2 - 1;
+      var x = p.x + u * p.rx * 0.85, y = p.y - p.ry * 0.5 + r() * p.ry * 1.1 * (1 - 0.5 * Math.abs(u)), len = 5 + r() * 6;
+      ctx.strokeStyle = r() < 0.5 ? 'rgba(150,215,140,0.55)' : 'rgba(10,40,20,0.5)';
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (u < 0 ? -1 : 1) * len * 0.6, y - len * 0.7); ctx.stroke();
+    }
+  }
+  function drawBonsai(ctx) {
+    var B = BONSAI, i, g, P = B.pot;
+    ctx.save();
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(270, 740, 150, 13, 0, 0, Math.PI * 2); ctx.fill();
+    // trunk + branches
+    var tp = catmull(B.trunk, 10), n = tp.length;
+    for (i = 1; i < n; i++) {
+      var f = i / n;
+      ctx.strokeStyle = '#5a3a24'; ctx.lineWidth = 40 - 26 * f;
+      ctx.beginPath(); ctx.moveTo(tp[i - 1][0], tp[i - 1][1]); ctx.lineTo(tp[i][0], tp[i][1]); ctx.stroke();
+    }
+    ctx.strokeStyle = '#5a3a24';
+    var br = [[[248, 560], [210, 520], [168, 494]], [[292, 452], [330, 420], [372, 400]], [[246, 352], [200, 334], [150, 326]],
+      [[282, 606], [330, 570], [368, 534]]];
+    br.forEach(function (b, k) {
+      ctx.lineWidth = k === 3 ? 9 : 12;
+      ctx.beginPath(); ctx.moveTo(b[0][0], b[0][1]); ctx.quadraticCurveTo(b[1][0], b[1][1], b[2][0], b[2][1]); ctx.stroke();
+    });
+    for (i = 1; i < n; i++) { // bark highlight
+      var f2 = i / n;
+      ctx.strokeStyle = 'rgba(200,160,120,0.35)'; ctx.lineWidth = (40 - 26 * f2) * 0.25;
+      ctx.beginPath(); ctx.moveTo(tp[i - 1][0] - 6 * (1 - f2), tp[i - 1][1]); ctx.lineTo(tp[i][0] - 6 * (1 - f2), tp[i][1]); ctx.stroke();
+    }
+    // pads (back to front: top first)
+    B.pads.forEach(function (p, k) { drawPad(ctx, p, 500 + k); });
+    // pot: soil, body, rim, feet
+    ctx.fillStyle = '#3b2a1c'; ctx.beginPath(); ctx.ellipse(270, 650, 130, 10, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#4f8a3c';
+    for (i = 0; i < 9; i++) { ctx.beginPath(); ctx.arc(170 + i * 25, 647 + (i % 2) * 3, 9, Math.PI, 0); ctx.fill(); }
+    ctx.fillStyle = '#20232a';
+    ctx.fillRect(170, 728, 26, 10); ctx.fillRect(344, 728, 26, 10);
+    g = ctx.createLinearGradient(132, 0, 408, 0);
+    g.addColorStop(0, '#1f3550'); g.addColorStop(0.4, '#3d6690'); g.addColorStop(1, '#1a2c44');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.moveTo(P[2][0], P[2][1]); ctx.lineTo(P[3][0], P[3][1]); ctx.lineTo(P[4][0], P[4][1]); ctx.lineTo(P[5][0], P[5][1]); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#4b79a6'; ctx.fillRect(P[0][0], P[0][1], P[1][0] - P[0][0], P[2][1] - P[1][1]);
+    ctx.fillStyle = 'rgba(255,255,255,0.3)'; ctx.fillRect(P[0][0], P[0][1], P[1][0] - P[0][0], 4);
+    ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(150, 700); ctx.lineTo(390, 700); ctx.stroke();
+    ctx.restore();
+  }
+  // v8: draw the target (trees: v1-v7 drawTree unchanged)
+  function drawTarget(ctx, target) {
+    if (target === 'snowman') drawSnowman(ctx);
+    else if (target === 'reindeer') drawReindeer(ctx);
+    else if (target === 'bonsai') drawBonsai(ctx);
+    else drawTree(ctx, TREES.indexOf(target) >= 0 ? target : 'classic');
+  }
+
+  function star5(ctx, R, ri, n) {
+    n = n || 5;
+    ctx.beginPath();
+    for (var i = 0; i < n * 2; i++) {
+      var rad = i % 2 ? ri : R, a = -Math.PI / 2 + i * Math.PI / n;
+      if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad); else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+    }
+    ctx.closePath();
+  }
+  function vgrad(ctx, r, col) {
+    var g = ctx.createLinearGradient(0, -r, 0, r);
+    g.addColorStop(0, col.light); g.addColorStop(0.45, col.base); g.addColorStop(1, col.dark);
+    return g;
+  }
+
+  // rOverride: explicit radius (the panel tiles draw small icons); otherwise the v12 uniform placed size
+  function drawCharm(ctx, c, lit, rOverride) {
+    var meta = CHARM_MAP[c.type];
+    if (!meta) return;
+    var col = CHARM_COLORS[c.color] || CHARM_COLORS[meta.def];
+    var r = rOverride || charmRadius(c), g, i, s;
+    ctx.save();
+    ctx.translate(c.x, c.y);
+    ctx.lineJoin = 'round';
+    ctx.shadowColor = 'rgba(0,0,0,0.35)'; ctx.shadowBlur = 4; ctx.shadowOffsetY = 2;
+    switch (c.type) {
+      case 'star':
+        ctx.fillStyle = vgrad(ctx, r, col); star5(ctx, r, r * 0.46); ctx.fill();
+        ctx.shadowColor = 'transparent';
+        ctx.strokeStyle = col.dark; ctx.lineWidth = r * 0.08; ctx.stroke();
+        ctx.fillStyle = 'rgba(255,255,255,0.45)'; star5(ctx, r * 0.4, r * 0.18); ctx.fill();
+        break;
+      case 'ball':
+        ctx.strokeStyle = '#d8c27a'; ctx.lineWidth = 1.3;
+        ctx.beginPath(); ctx.arc(0, -r * 1.22, r * 0.17, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = '#d9b44a'; ctx.fillRect(-r * 0.28, -r * 1.1, r * 0.56, r * 0.28);
+        g = ctx.createRadialGradient(-r * 0.35, -r * 0.4, r * 0.08, 0, 0, r);
+        g.addColorStop(0, col.light); g.addColorStop(0.45, col.base); g.addColorStop(1, col.dark);
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+        ctx.shadowColor = 'transparent';
+        ctx.strokeStyle = 'rgba(255,255,255,0.28)'; ctx.lineWidth = r * 0.1;
+        ctx.beginPath(); ctx.ellipse(0, r * 0.05, r * 0.98, r * 0.28, 0, 0, Math.PI); ctx.stroke();
+        ctx.fillStyle = 'rgba(255,255,255,0.6)';
+        ctx.beginPath(); ctx.ellipse(-r * 0.38, -r * 0.42, r * 0.22, r * 0.12, -0.6, 0, Math.PI * 2); ctx.fill();
+        break;
+      case 'bell':
+        g = ctx.createLinearGradient(-r, 0, r, 0);
+        g.addColorStop(0, col.dark); g.addColorStop(0.35, col.light); g.addColorStop(0.6, col.base); g.addColorStop(1, col.dark);
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.moveTo(0, -r * 0.95);
+        ctx.bezierCurveTo(r * 0.58, -r * 0.95, r * 0.55, -r * 0.2, r * 0.62, r * 0.35);
+        ctx.quadraticCurveTo(r * 0.68, r * 0.6, r * 0.95, r * 0.72);
+        ctx.lineTo(-r * 0.95, r * 0.72);
+        ctx.quadraticCurveTo(-r * 0.68, r * 0.6, -r * 0.62, r * 0.35);
+        ctx.bezierCurveTo(-r * 0.55, -r * 0.2, -r * 0.58, -r * 0.95, 0, -r * 0.95);
+        ctx.fill();
+        ctx.shadowColor = 'transparent';
+        ctx.fillStyle = col.dark; ctx.beginPath(); ctx.ellipse(0, r * 0.72, r * 0.95, r * 0.14, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(0, r * 0.9, r * 0.2, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#c8202f';
+        ctx.beginPath(); ctx.ellipse(-r * 0.24, -r * 1.0, r * 0.26, r * 0.14, 0.4, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(r * 0.24, -r * 1.0, r * 0.26, r * 0.14, -0.4, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(0, -r * 0.98, r * 0.11, 0, Math.PI * 2); ctx.fill();
+        break;
+      case 'ribbon':
+        ctx.fillStyle = col.base; ctx.strokeStyle = col.dark; ctx.lineWidth = Math.max(1, r * 0.06);
+        for (s = -1; s <= 1; s += 2) {
+          ctx.beginPath(); ctx.moveTo(s * r * 0.05, 0);
+          ctx.lineTo(s * r * 0.55, r * 1.0); ctx.lineTo(s * r * 0.32, r * 0.86); ctx.lineTo(s * r * 0.18, r * 1.02); ctx.lineTo(s * r * -0.08, 0.02 * r);
+          ctx.closePath(); ctx.fill(); ctx.stroke();
+        }
+        for (s = -1; s <= 1; s += 2) {
+          g = ctx.createLinearGradient(0, 0, s * r, 0);
+          g.addColorStop(0, col.dark); g.addColorStop(0.5, col.base); g.addColorStop(1, col.light);
+          ctx.fillStyle = g;
+          ctx.beginPath(); ctx.moveTo(0, 0);
+          ctx.bezierCurveTo(s * r * 0.4, -r * 0.9, s * r * 1.15, -r * 0.62, s * r * 1.0, -r * 0.05);
+          ctx.bezierCurveTo(s * r * 0.95, r * 0.35, s * r * 0.4, r * 0.25, 0, 0);
+          ctx.fill(); ctx.stroke();
+        }
+        ctx.shadowColor = 'transparent';
+        ctx.fillStyle = col.base; ctx.beginPath(); ctx.ellipse(0, 0, r * 0.22, r * 0.24, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        break;
+      case 'candy':
+        var cane = function () {
+          ctx.beginPath(); ctx.moveTo(r * 0.25, r * 1.0); ctx.lineTo(r * 0.25, -r * 0.35);
+          ctx.arc(-r * 0.12, -r * 0.35, r * 0.37, 0, Math.PI, true);
+        };
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.lineWidth = r * 0.34 + 2; cane(); ctx.stroke();
+        ctx.shadowColor = 'transparent';
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = r * 0.32; cane(); ctx.stroke();
+        ctx.lineCap = 'butt'; ctx.setLineDash([r * 0.2, r * 0.2]);
+        ctx.strokeStyle = col.base; cane(); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = r * 0.06;
+        ctx.beginPath(); ctx.moveTo(r * 0.18, r * 0.9); ctx.lineTo(r * 0.18, -r * 0.3); ctx.stroke();
+        break;
+      case 'stocking':
+        ctx.translate(-r * 0.15, 0);
+        var sock = function () {
+          ctx.beginPath(); ctx.moveTo(-r * 0.5, -r * 0.68); ctx.lineTo(-r * 0.5, r * 0.3);
+          ctx.quadraticCurveTo(-r * 0.5, r * 0.98, r * 0.15, r * 0.98); ctx.lineTo(r * 0.55, r * 0.98);
+          ctx.quadraticCurveTo(r * 0.98, r * 0.98, r * 0.92, r * 0.6); ctx.quadraticCurveTo(r * 0.86, r * 0.34, r * 0.32, r * 0.3);
+          ctx.lineTo(r * 0.32, -r * 0.68); ctx.closePath();
+        };
+        ctx.fillStyle = vgrad(ctx, r, col); sock(); ctx.fill();
+        ctx.shadowColor = 'transparent';
+        ctx.save(); sock(); ctx.clip();
+        ctx.fillStyle = 'rgba(255,255,255,0.92)';
+        ctx.beginPath(); ctx.ellipse(r * 0.82, r * 0.78, r * 0.26, r * 0.3, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+        ctx.fillStyle = '#f7f7f7'; ctx.fillRect(-r * 0.62, -r * 1.0, r * 1.06, r * 0.38);
+        ctx.fillStyle = 'rgba(0,0,0,0.12)'; ctx.fillRect(-r * 0.62, -r * 0.7, r * 1.06, r * 0.08);
+        break;
+      case 'snowflake':
+        ctx.strokeStyle = c.color === 'silver' ? '#f4f9ff' : col.light; ctx.lineCap = 'round';
+        ctx.shadowColor = rgba(c.color === 'silver' ? '#9fc4ff' : col.base, 0.9); ctx.shadowBlur = 5; ctx.shadowOffsetY = 0;
+        ctx.lineWidth = Math.max(1.4, r * 0.13);
+        for (i = 0; i < 6; i++) {
+          ctx.save(); ctx.rotate(i * Math.PI / 3);
+          ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -r);
+          ctx.moveTo(0, -r * 0.5); ctx.lineTo(r * 0.26, -r * 0.74); ctx.moveTo(0, -r * 0.5); ctx.lineTo(-r * 0.26, -r * 0.74);
+          ctx.moveTo(0, -r * 0.76); ctx.lineTo(r * 0.15, -r * 0.92); ctx.moveTo(0, -r * 0.76); ctx.lineTo(-r * 0.15, -r * 0.92);
+          ctx.stroke(); ctx.restore();
+        }
+        ctx.fillStyle = ctx.strokeStyle; ctx.beginPath(); ctx.arc(0, 0, r * 0.16, 0, Math.PI * 2); ctx.fill();
+        break;
+      case 'gingerman':
+        ctx.strokeStyle = '#b86b2c'; ctx.fillStyle = '#b86b2c'; ctx.lineCap = 'round'; ctx.lineWidth = r * 0.36;
+        ctx.beginPath(); ctx.moveTo(-r * 0.62, -r * 0.12); ctx.lineTo(r * 0.62, -r * 0.12);
+        ctx.moveTo(-r * 0.4, r * 0.86); ctx.lineTo(0, r * 0.15); ctx.lineTo(r * 0.4, r * 0.86); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(0, r * 0.1, r * 0.32, r * 0.45, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(0, -r * 0.55, r * 0.34, 0, Math.PI * 2); ctx.fill();
+        ctx.shadowColor = 'transparent';
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(1, r * 0.07);
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.62, -r * 0.24); ctx.lineTo(-r * 0.62, 0);
+        ctx.moveTo(r * 0.62, -r * 0.24); ctx.lineTo(r * 0.62, 0);
+        ctx.moveTo(-r * 0.52, r * 0.8); ctx.lineTo(-r * 0.3, r * 0.9);
+        ctx.moveTo(r * 0.52, r * 0.8); ctx.lineTo(r * 0.3, r * 0.9);
+        ctx.stroke();
+        ctx.beginPath(); ctx.arc(0, -r * 0.5, r * 0.16, 0.2 * Math.PI, 0.8 * Math.PI); ctx.stroke();
+        ctx.fillStyle = '#2a1405';
+        ctx.beginPath(); ctx.arc(-r * 0.12, -r * 0.62, r * 0.055, 0, Math.PI * 2); ctx.arc(r * 0.12, -r * 0.62, r * 0.055, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#e0283a'; ctx.beginPath(); ctx.arc(0, -r * 0.05, r * 0.075, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#2fae5c'; ctx.beginPath(); ctx.arc(0, r * 0.22, r * 0.075, 0, Math.PI * 2); ctx.fill();
+        break;
+      case 'present':
+        var ribbonCol = c.color === 'gold' ? '#c8202f' : '#f2c94c';
+        ctx.fillStyle = col.base; ctx.fillRect(-r * 0.75, -r * 0.35, r * 1.5, r * 1.15);
+        ctx.shadowColor = 'transparent';
+        ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.fillRect(r * 0.3, -r * 0.35, r * 0.45, r * 1.15);
+        ctx.fillStyle = col.light; ctx.fillRect(-r * 0.86, -r * 0.58, r * 1.72, r * 0.3);
+        ctx.fillStyle = ribbonCol;
+        ctx.fillRect(-r * 0.12, -r * 0.58, r * 0.24, r * 1.38);
+        ctx.beginPath(); ctx.ellipse(-r * 0.26, -r * 0.74, r * 0.28, r * 0.15, 0.5, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(r * 0.26, -r * 0.74, r * 0.28, r * 0.15, -0.5, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(0, -r * 0.64, r * 0.12, 0, Math.PI * 2); ctx.fill();
+        break;
+      case 'pinecone':
+        var cone = function () {
+          ctx.beginPath(); ctx.moveTo(0, -r * 0.72);
+          ctx.bezierCurveTo(r * 0.78, -r * 0.6, r * 0.66, r * 0.6, 0, r * 1.0);
+          ctx.bezierCurveTo(-r * 0.66, r * 0.6, -r * 0.78, -r * 0.6, 0, -r * 0.72);
+        };
+        g = ctx.createLinearGradient(-r * 0.6, 0, r * 0.6, 0);
+        g.addColorStop(0, '#4a2a12'); g.addColorStop(0.45, '#9a6232'); g.addColorStop(1, '#3d220e');
+        ctx.fillStyle = g; cone(); ctx.fill();
+        ctx.shadowColor = 'transparent';
+        ctx.save(); cone(); ctx.clip();
+        ctx.lineWidth = Math.max(1, r * 0.07);
+        for (var row = 0; row < 8; row++) {
+          var yy = -r * 0.6 + row * r * 0.22, off = (row % 2) * r * 0.14;
+          for (var xx = -r * 0.7 + off; xx < r * 0.7; xx += r * 0.28) {
+            ctx.strokeStyle = '#2e1808'; ctx.beginPath(); ctx.arc(xx, yy, r * 0.15, 0.1, Math.PI - 0.1); ctx.stroke();
+            ctx.strokeStyle = 'rgba(230,180,120,0.5)'; ctx.beginPath(); ctx.arc(xx, yy - r * 0.04, r * 0.11, 0.3, Math.PI - 0.3); ctx.stroke();
+          }
+        }
+        ctx.restore();
+        ctx.strokeStyle = '#2f7d3a'; ctx.lineCap = 'round'; ctx.lineWidth = Math.max(1.2, r * 0.09);
+        ctx.beginPath();
+        for (i = -3; i <= 3; i++) { ctx.moveTo(0, -r * 0.7); ctx.lineTo(i * r * 0.16, -r * 1.05 + Math.abs(i) * r * 0.06); }
+        ctx.stroke();
+        ctx.fillStyle = '#d9202f';
+        ctx.beginPath(); ctx.arc(-r * 0.1, -r * 0.78, r * 0.1, 0, Math.PI * 2); ctx.arc(r * 0.12, -r * 0.8, r * 0.1, 0, Math.PI * 2); ctx.fill();
+        break;
+      case 'reindeer':
+        ctx.strokeStyle = '#5a3a1e'; ctx.lineCap = 'round'; ctx.lineWidth = Math.max(1.4, r * 0.11);
+        ctx.beginPath();
+        for (s = -1; s <= 1; s += 2) {
+          ctx.moveTo(s * r * 0.22, -r * 0.42); ctx.quadraticCurveTo(s * r * 0.55, -r * 0.85, s * r * 0.45, -r * 1.15);
+          ctx.moveTo(s * r * 0.43, -r * 0.72); ctx.lineTo(s * r * 0.78, -r * 0.86);
+          ctx.moveTo(s * r * 0.49, -r * 0.96); ctx.lineTo(s * r * 0.24, -r * 1.12);
+        }
+        ctx.stroke();
+        ctx.fillStyle = '#8a5a33';
+        ctx.beginPath(); ctx.ellipse(-r * 0.5, -r * 0.3, r * 0.22, r * 0.1, 0.5, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(r * 0.5, -r * 0.3, r * 0.22, r * 0.1, -0.5, 0, Math.PI * 2); ctx.fill();
+        g = ctx.createRadialGradient(-r * 0.15, -r * 0.2, r * 0.05, 0, 0, r * 0.65);
+        g.addColorStop(0, '#b07a4a'); g.addColorStop(1, '#6e4425');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(0, 0, r * 0.45, r * 0.56, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.shadowColor = 'transparent';
+        ctx.fillStyle = '#d8b48a'; ctx.beginPath(); ctx.ellipse(0, r * 0.32, r * 0.32, r * 0.25, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#1c0e05';
+        ctx.beginPath(); ctx.arc(-r * 0.17, -r * 0.1, r * 0.07, 0, Math.PI * 2); ctx.arc(r * 0.17, -r * 0.1, r * 0.07, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#fff';
+        ctx.beginPath(); ctx.arc(-r * 0.15, -r * 0.12, r * 0.025, 0, Math.PI * 2); ctx.arc(r * 0.19, -r * 0.12, r * 0.025, 0, Math.PI * 2); ctx.fill();
+        if (lit) {
+          g = ctx.createRadialGradient(0, r * 0.22, 0, 0, r * 0.22, r * 0.5);
+          g.addColorStop(0, 'rgba(255,60,60,0.7)'); g.addColorStop(1, 'rgba(255,60,60,0)');
+          ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, r * 0.22, r * 0.5, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.fillStyle = '#e0242f'; ctx.beginPath(); ctx.arc(0, r * 0.22, r * 0.14, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.beginPath(); ctx.arc(-r * 0.04, r * 0.18, r * 0.04, 0, Math.PI * 2); ctx.fill();
+        break;
+      case 'topstar':
+        ctx.shadowColor = 'transparent';
+        if (lit) {
+          g = ctx.createRadialGradient(0, 0, r * 0.2, 0, 0, r * 2.3);
+          g.addColorStop(0, rgba(col.light, 0.75)); g.addColorStop(0.4, rgba(col.base, 0.25)); g.addColorStop(1, rgba(col.base, 0));
+          ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, r * 2.3, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = rgba(col.light, 0.6); ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          for (i = 0; i < 8; i++) { var a = i * Math.PI / 4 + Math.PI / 8; ctx.moveTo(Math.cos(a) * r * 1.1, Math.sin(a) * r * 1.1); ctx.lineTo(Math.cos(a) * r * 1.9, Math.sin(a) * r * 1.9); }
+          ctx.stroke();
+        }
+        ctx.shadowColor = 'rgba(0,0,0,0.35)'; ctx.shadowBlur = 5; ctx.shadowOffsetY = 2;
+        ctx.fillStyle = vgrad(ctx, r, col); star5(ctx, r, r * 0.44); ctx.fill();
+        ctx.shadowColor = 'transparent';
+        ctx.strokeStyle = col.dark; ctx.lineWidth = r * 0.06; ctx.stroke();
+        ctx.fillStyle = rgba(col.light, 0.75); star5(ctx, r * 0.52, r * 0.23); ctx.fill();
+        break;
+    }
+    ctx.restore();
+  }
+
+  function cordPath(ctx, pts) {
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, pts[0].y);
+    if (pts.length === 2) { ctx.lineTo(pts[1].x, pts[1].y); return; }
+    for (var i = 1; i < pts.length - 1; i++) {
+      var mx = (pts[i].x + pts[i + 1].x) / 2, my = (pts[i].y + pts[i + 1].y) / 2;
+      ctx.quadraticCurveTo(pts[i].x, pts[i].y, mx, my);
+    }
+    var L = pts[pts.length - 1];
+    ctx.lineTo(L.x, L.y);
+  }
+
+  function drawBulbs(ctx, wire, state, t, exportFrame) {
+    var bulbs = placeBulbs(wire.points);
+    var shift = (wire.color === 'colorful' && state.lit && !exportFrame) ? Math.floor(t * 1.2) : 0;
+    for (var j = 0; j < bulbs.length; j++) {
+      var b = bulbs[j], hex = bulbColor(wire.color, b.i, shift);
+      if (state.lit) {
+        var br = exportFrame ? 1 : bulbBrightness(b.i, t, wire.id); // v13: twinkle wave (export = brightest)
+        var R = 19 * Math.max(0.5, br);
+        ctx.globalCompositeOperation = 'lighter';
+        var g = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, R);
+        g.addColorStop(0, rgba(hex, 0.95 * br)); g.addColorStop(0.3, rgba(hex, 0.45 * br)); g.addColorStop(1, rgba(hex, 0));
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(b.x, b.y, R, 0, Math.PI * 2); ctx.fill();
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.fillStyle = rgba(hex, 0.55 + 0.45 * Math.min(1, br));
+        ctx.beginPath(); ctx.arc(b.x, b.y, 4.6, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,250,' + (0.35 + 0.6 * Math.min(1, br)).toFixed(3) + ')';
+        ctx.beginPath(); ctx.arc(b.x, b.y, 2.2, 0, Math.PI * 2); ctx.fill();
+      } else {
+        ctx.fillStyle = '#20301f'; ctx.fillRect(b.x - 2, b.y - 6.5, 4, 3);
+        var c = hexToRgb(hex);
+        ctx.fillStyle = 'rgba(' + Math.round(c[0] * 0.55) + ',' + Math.round(c[1] * 0.55) + ',' + Math.round(c[2] * 0.55) + ',0.92)';
+        ctx.beginPath(); ctx.ellipse(b.x, b.y, 3.6, 4.6, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.45)';
+        ctx.beginPath(); ctx.arc(b.x - 1.2, b.y - 1.5, 1.1, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+  }
+
+  function staticFlakes(n) {
+    var r = rng(77), out = [];
+    for (var i = 0; i < n; i++) out.push({ x: r() * W, y: r() * H, r: 0.8 + r() * 2.6, a: 0.45 + r() * 0.5 });
+    return out;
+  }
+
+  function drawWatermark(ctx, w, h) {
+    ctx.save();
+    ctx.font = '600 14px ' + FONT;
+    ctx.textAlign = 'right'; ctx.textBaseline = 'bottom';
+    ctx.shadowColor = 'rgba(0,0,0,0.65)'; ctx.shadowBlur = 4;
+    ctx.fillStyle = 'rgba(255,255,255,0.88)';
+    ctx.fillText(WATERMARK, (w || W) - 14, (h || H) - 12);
+    ctx.restore();
+  }
+
+  // v6: the fireplace drawn into the photo-mode 「家の中」 room (tree mode's 暖かい室内 is unchanged).
+  // Lower part of the room, but with the firebox ending above the control panel (which covers the view below
+  // y ≈ 740), so the flames stay visible on screen; wide so it still reads as a fireplace around a photo.
+  var FIRE = { x: 80, w: 380, top: 452, shelfH: 24, boxX: 160, boxW: 220, boxTop: 540, boxBot: 722, hearthY: 722, floorY: 765 };
+  function drawFireplace(ctx) {
+    var F = FIRE, g, i, j, x0 = F.x, x1 = F.x + F.w, y0 = F.top + F.shelfH;
+    ctx.save();
+    // soft shadow on the wall
+    ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.fillRect(x0 - 6, F.top + 6, F.w + 12, F.hearthY - F.top);
+    // brick body
+    ctx.fillStyle = '#8a3626'; ctx.fillRect(x0, y0, F.w, F.hearthY - y0);
+    ctx.strokeStyle = 'rgba(40,12,6,0.55)'; ctx.lineWidth = 1.4;
+    for (j = 0, i = y0; i < F.hearthY; i += 18, j++) {
+      ctx.beginPath(); ctx.moveTo(x0, i); ctx.lineTo(x1, i); ctx.stroke();
+      for (var bx = x0 + (j % 2 ? 22 : 0); bx < x1; bx += 44) { ctx.beginPath(); ctx.moveTo(bx, i); ctx.lineTo(bx, Math.min(i + 18, F.hearthY)); ctx.stroke(); }
+    }
+    // stone surround
+    ctx.fillStyle = '#c9b79c'; ctx.fillRect(F.boxX - 22, F.boxTop - 22, F.boxW + 44, F.hearthY - F.boxTop + 22);
+    ctx.strokeStyle = 'rgba(90,70,50,0.45)'; ctx.lineWidth = 1.2; ctx.strokeRect(F.boxX - 22, F.boxTop - 22, F.boxW + 44, F.hearthY - F.boxTop + 22);
+    // firebox (arched)
+    var r = F.boxW / 2, cx = F.boxX + r;
+    ctx.beginPath(); ctx.moveTo(F.boxX, F.boxBot); ctx.lineTo(F.boxX, F.boxTop + 40);
+    ctx.quadraticCurveTo(F.boxX, F.boxTop, cx, F.boxTop); ctx.quadraticCurveTo(F.boxX + F.boxW, F.boxTop, F.boxX + F.boxW, F.boxTop + 40);
+    ctx.lineTo(F.boxX + F.boxW, F.boxBot); ctx.closePath();
+    g = ctx.createLinearGradient(0, F.boxTop, 0, F.boxBot);
+    g.addColorStop(0, '#120604'); g.addColorStop(1, '#2e0f06');
+    ctx.fillStyle = g; ctx.fill();
+    // grate + logs
+    ctx.fillStyle = '#5a2f17';
+    ctx.save(); ctx.translate(cx, F.boxBot - 16); ctx.rotate(-0.12); ctx.fillRect(-74, -9, 148, 18); ctx.restore();
+    ctx.save(); ctx.translate(cx, F.boxBot - 16); ctx.rotate(0.14); ctx.fillRect(-70, -8, 140, 16); ctx.restore();
+    ctx.fillStyle = '#c98a4e';
+    ctx.beginPath(); ctx.ellipse(cx - 72, F.boxBot - 7, 5, 8, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(cx + 69, F.boxBot - 26, 5, 8, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#1c1c1c'; ctx.fillRect(F.boxX + 10, F.boxBot - 4, F.boxW - 20, 4);
+    // hearth slab
+    ctx.fillStyle = '#7d7468'; ctx.fillRect(x0 - 26, F.hearthY, F.w + 52, F.floorY - F.hearthY);
+    ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.fillRect(x0 - 26, F.hearthY, F.w + 52, 4);
+    // mantel shelf
+    g = ctx.createLinearGradient(0, F.top, 0, y0);
+    g.addColorStop(0, '#7a4524'); g.addColorStop(1, '#4a2612');
+    ctx.fillStyle = g; ctx.fillRect(x0 - 22, F.top, F.w + 44, F.shelfH);
+    ctx.fillStyle = 'rgba(255,220,170,0.3)'; ctx.fillRect(x0 - 22, F.top, F.w + 44, 3);
+    // garland on the mantel
+    ctx.fillStyle = '#1f6b3a';
+    for (i = x0 - 16; i <= x1 + 16; i += 14) { ctx.beginPath(); ctx.arc(i, F.top - 2 + Math.sin(i * 0.3) * 2, 9, 0, Math.PI * 2); ctx.fill(); }
+    var berries = ['#e8323a', '#ffd23f'];
+    for (i = x0; i <= x1; i += 34) { ctx.fillStyle = berries[(i / 34 | 0) % 2]; ctx.beginPath(); ctx.arc(i, F.top - 4, 3.6, 0, Math.PI * 2); ctx.fill(); }
+    // two stockings
+    [x0 + 30, x1 - 40].forEach(function (sx, k) {
+      ctx.fillStyle = k ? '#2f8a4a' : '#c8202b';
+      ctx.beginPath(); ctx.moveTo(sx, y0); ctx.lineTo(sx + 26, y0); ctx.lineTo(sx + 26, y0 + 52);
+      ctx.quadraticCurveTo(sx + 30, y0 + 72, sx + 8, y0 + 72); ctx.lineTo(sx - 10, y0 + 72);
+      ctx.quadraticCurveTo(sx - 22, y0 + 60, sx - 8, y0 + 52); ctx.lineTo(sx, y0 + 46); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#f4f1ea'; ctx.fillRect(sx - 3, y0, 32, 12);
+    });
+    ctx.restore();
+  }
+  // v6: animated flames (+ flickering glow) for the fireplace. Deterministic in t (export uses t = 0).
+  var FLAMES = [
+    { dx: -54, w: 30, h: 70, sp: 7.1, ph: 0.0 }, { dx: -26, w: 36, h: 104, sp: 5.3, ph: 1.7 }, { dx: 2, w: 42, h: 128, sp: 6.2, ph: 3.1 },
+    { dx: 30, w: 36, h: 98, sp: 5.8, ph: 4.4 }, { dx: 56, w: 28, h: 66, sp: 7.6, ph: 2.3 }
+  ];
+  function flameTongue(ctx, x, base, w, h, lean) {
+    ctx.beginPath(); ctx.moveTo(x - w / 2, base);
+    ctx.bezierCurveTo(x - w / 2, base - h * 0.45, x + lean - w * 0.2, base - h * 0.7, x + lean, base - h);
+    ctx.bezierCurveTo(x + lean + w * 0.2, base - h * 0.7, x + w / 2, base - h * 0.45, x + w / 2, base);
+    ctx.closePath(); ctx.fill();
+  }
+  function drawFireFlames(ctx, t) {
+    var F = FIRE, cx = F.boxX + F.boxW / 2, base = F.boxBot - 18, i, f, k, h, lean;
+    t = t || 0;
+    var flick = 0.5 + 0.5 * Math.sin(t * 9.3) * Math.sin(t * 3.7 + 1);
+    ctx.save();
+    // room glow from the fire (under the photo)
+    var g = ctx.createRadialGradient(cx, base - 40, 10, cx, base - 40, 300);
+    g.addColorStop(0, 'rgba(255,150,60,' + (0.34 + 0.1 * flick).toFixed(3) + ')'); g.addColorStop(1, 'rgba(255,150,60,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, base - 340, W, H - base + 340);
+    var layers = [['#ff4d14', 1], ['#ff9526', 0.72], ['#ffe17a', 0.42]];
+    for (k = 0; k < layers.length; k++) {
+      ctx.fillStyle = layers[k][0];
+      for (i = 0; i < FLAMES.length; i++) {
+        f = FLAMES[i];
+        h = f.h * layers[k][1] * (0.82 + 0.18 * Math.sin(t * f.sp + f.ph) + 0.08 * Math.sin(t * f.sp * 2.3 + f.ph * 2));
+        lean = Math.sin(t * f.sp * 0.6 + f.ph) * f.w * 0.35;
+        flameTongue(ctx, cx + f.dx, base, f.w * (0.6 + 0.4 * layers[k][1]), h, lean);
+      }
+    }
+    ctx.fillStyle = 'rgba(255,120,40,0.9)'; ctx.fillRect(cx - 70, base - 3, 140, 6); // embers
+    ctx.restore();
+  }
+  function photoBgOf(state) { return state && PHOTO_BGS.indexOf(state.photoBg) >= 0 ? state.photoBg : PHOTO_BACKDROP; }
+  // v6: what sits under the photo: the chosen background (+ the fireplace body for 家の中). Static.
+  function drawPhotoBackdrop(ctx, bg) {
+    bg = PHOTO_BGS.indexOf(bg) >= 0 ? bg : PHOTO_BACKDROP;
+    drawBackground(ctx, bg);
+    if (bg === 'room') drawFireplace(ctx);
+  }
+  // v6: the photo itself (contain x 0.92, source-over) or, without a photo, the placeholder frame.
+  function drawPhotoImage(ctx, img, pw, ph, adj, bg) {
+    if (img) {
+      var r = fitRect(pw, ph, adj);
+      ctx.save();
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.imageSmoothingEnabled = true;
+      try { ctx.imageSmoothingQuality = 'high'; } catch (e) { /* older browsers */ }
+      ctx.drawImage(img, r.x, r.y, r.w, r.h);
+      ctx.restore();
+      return;
+    }
+    var light = !bg || bg === 'snow'; // dark ink on the snowscape, light ink on the darker backgrounds
+    ctx.save();
+    ctx.strokeStyle = light ? 'rgba(40,70,110,0.35)' : 'rgba(255,255,255,0.4)'; ctx.lineWidth = 3; ctx.setLineDash([14, 10]);
+    ctx.strokeRect(60, 150, W - 120, 520);
+    ctx.setLineDash([]); ctx.fillStyle = light ? 'rgba(40,70,110,0.14)' : 'rgba(255,255,255,0.16)';
+    ctx.beginPath(); ctx.moveTo(110, 600); ctx.lineTo(220, 450); ctx.lineTo(300, 540); ctx.lineTo(350, 490); ctx.lineTo(430, 600); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.arc(400, 215, 30, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+  // v5: photo layer for the 540x960 view: the backdrop scene first, then the photo (contain x 0.92) on top
+  // with normal alpha compositing -> margins AND transparent pixels show the backdrop (no solid fill).
+  // v6: bg = the chosen photo background (default: snowscape); 家の中 adds the fireplace + flames at time t.
+  // img = decoded photo (canvas / bitmap) or null -> placeholder frame (the 「写真をえらんでね」 text is DOM).
+  function drawPhotoLayer(ctx, img, pw, ph, adj, bg, t) {
+    bg = PHOTO_BGS.indexOf(bg) >= 0 ? bg : PHOTO_BACKDROP;
+    drawPhotoBackdrop(ctx, bg);
+    if (bg === 'room') drawFireFlames(ctx, t || 0);
+    drawPhotoImage(ctx, img, pw, ph, adj, bg);
+  }
+
+  // o: { t, exportFrame, watermark, selectedId, flakes, drawing, staticLayer, hideDeco, photo }
+  // v9: no snow falls indoors. v10: there is no 雪 switch any more — snow simply follows the background:
+  // outdoor (夜空 / 雪景色 / 夕暮れ, and the 3 photo backgrounds) = snowing, 暖かい室内 = no snow.
+  function isIndoor(state) { return state.scene !== 'photo' && state.bg === 'room'; }
+  function snowFalls(state) { return !isIndoor(state); }
+  function drawScene(ctx, state, o) {
+    o = o || {};
+    var t = o.t || 0, i, isPhoto = state.scene === 'photo';
+    if (o.staticLayer) {
+      ctx.drawImage(o.staticLayer, 0, 0, W, H);
+      // v6: in photo mode the static layer is only the backdrop; flames animate between it and the photo layer
+      if (isPhoto) {
+        if (photoBgOf(state) === 'room') drawFireFlames(ctx, t);
+        if (o.photoLayer) ctx.drawImage(o.photoLayer, 0, 0, W, H);
+      }
+    }
+    else if (isPhoto) drawPhotoLayer(ctx, o.photo ? o.photo.img : null, o.photo ? o.photo.w : 1, o.photo ? o.photo.h : 1, state.photo, photoBgOf(state), t);
+    else { drawBackground(ctx, state.bg); drawTarget(ctx, state.tree); } // v8: tree or figure
+    if (o.hideDeco) return; // photo mode before a photo is chosen: decorations belong to the photo
+    var wires = state.wires.slice();
+    if (o.drawing && o.drawing.points.length) wires.push(o.drawing);
+    // cords
+    ctx.save();
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (i = 0; i < wires.length; i++) {
+      if (wires[i].points.length < 2) continue;
+      ctx.strokeStyle = 'rgba(10,30,14,0.9)'; ctx.lineWidth = 2.4;
+      cordPath(ctx, wires[i].points); ctx.stroke();
+    }
+    ctx.restore();
+    for (i = 0; i < state.charms.length; i++) drawCharm(ctx, state.charms[i], state.lit);
+    ctx.save();
+    for (i = 0; i < wires.length; i++) drawBulbs(ctx, wires[i], state, t, o.exportFrame);
+    ctx.restore();
+    if (snowFalls(state)) { // v5: snow falls in photo mode too; v9: never indoors; v10: always outdoors
+      var fl = o.flakes || staticFlakes(120);
+      ctx.save();
+      for (i = 0; i < fl.length; i++) {
+        ctx.fillStyle = 'rgba(255,255,255,' + fl[i].a.toFixed(2) + ')';
+        ctx.beginPath(); ctx.arc(fl[i].x, fl[i].y, fl[i].r, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+    }
+    if (o.selectedId != null) {
+      for (i = 0; i < state.charms.length; i++) {
+        var c = state.charms[i];
+        if (c.id !== o.selectedId) continue;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255,255,255,0.95)'; ctx.lineWidth = 1.6; ctx.setLineDash([5, 4]);
+        ctx.shadowColor = 'rgba(0,0,0,0.8)'; ctx.shadowBlur = 3;
+        ctx.beginPath(); ctx.arc(c.x, c.y, charmRadius(c) * 1.3 + 4, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
+    }
+    if (o.watermark) drawWatermark(ctx);
+  }
+
+  // Re-render the scene into a fresh 1080x1920 canvas (from makeCanvas(w,h)).
+  // v5: photo mode exports exactly what the screen shows (snowscape + fitted photo + decorations), 1080x1920.
+  function renderExport(state, makeCanvas, photo) {
+    var c = makeCanvas(EXPORT_W, EXPORT_H);
+    c.width = EXPORT_W; c.height = EXPORT_H;
+    var ctx = c.getContext('2d');
+    ctx.setTransform(EXPORT_W / W, 0, 0, EXPORT_H / H, 0, 0);
+    drawScene(ctx, state, { t: 0, exportFrame: true, watermark: true,
+      photo: state.scene === 'photo' && photo && photo.img ? photo : null });
+    return c;
+  }
+
+  /* ---- BGM ---- (v2) 「ジングルベル」コーラス (public domain). Everything is synthesized here; no audio files.
+     Pure data + a scheduler that works on any BaseAudioContext (AudioContext / OfflineAudioContext). */
+  var BGM_TEMPO = 116, BGM_BEAT = 60 / BGM_TEMPO, BGM_MASTER = 0.2;
+  var BGM_HEAD = [ // first 7 bars, shared by both verses: [note, beats]
+    ['E4', 1], ['E4', 1], ['E4', 2], ['E4', 1], ['E4', 1], ['E4', 2], ['E4', 1], ['G4', 1], ['C4', 1], ['D4', 1], ['E4', 4],
+    ['F4', 1], ['F4', 1], ['F4', 1], ['F4', 1], ['F4', 1], ['E4', 1], ['E4', 1], ['E4', 1]
+  ];
+  var BGM_MELODY = BGM_HEAD.concat(
+    [['E4', 1], ['D4', 1], ['D4', 1], ['E4', 1], ['D4', 2], ['G4', 2]],   // verse 1 ending
+    BGM_HEAD,
+    [['G4', 1], ['G4', 1], ['F4', 1], ['D4', 1], ['C4', 4]]);             // verse 2 ending
+  var BGM_CHORDS = ['C', 'C', 'C', 'C', 'F', 'C', 'G', 'G', 'C', 'C', 'C', 'C', 'F', 'C', 'G', 'C']; // one per bar
+  var BGM_CHORD_TONES = {
+    C: { bass: 'C3', triad: ['E3', 'G3', 'C4'] },
+    F: { bass: 'F2', triad: ['F3', 'A3', 'C4'] },
+    G: { bass: 'G2', triad: ['G3', 'B3', 'D4'] }
+  };
+  var NOTE_SEMI = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+  function noteFreq(name) {
+    var m = /^([A-G])(#?)(\d)$/.exec(name);
+    if (!m) return NaN;
+    var midi = 12 * (Number(m[3]) + 1) + NOTE_SEMI[m[1]] + (m[2] ? 1 : 0);
+    return 440 * Math.pow(2, (midi - 69) / 12);
+  }
+  var BGM_TIMELINE = [], BGM_AT = {};
+  (function () {
+    var b = 0;
+    BGM_MELODY.forEach(function (n) { var e = { beat: b, note: n[0], beats: n[1] }; BGM_TIMELINE.push(e); BGM_AT[b] = e; b += n[1]; });
+  })();
+  var BGM_LOOP_BEATS = BGM_TIMELINE.reduce(function (a, e) { return a + e.beats; }, 0); // 64
+  var BGM_LOOP_SEC = BGM_LOOP_BEATS * BGM_BEAT;
+
+  // Everything that sounds on (absolute) beat index `beatIndex`; loops every BGM_LOOP_BEATS.
+  function bgmEventsAt(beatIndex) {
+    var L = BGM_LOOP_BEATS, b = ((Math.floor(beatIndex) % L) + L) % L;
+    var bar = Math.floor(b / 4), pos = b % 4, chord = BGM_CHORDS[bar], ct = BGM_CHORD_TONES[chord], ev = [];
+    var m = BGM_AT[b];
+    if (m) ev.push({ kind: 'melody', note: m.note, freq: noteFreq(m.note), dur: m.beats * BGM_BEAT });
+    if (pos === 0 || pos === 2) ev.push({ kind: 'bass', chord: chord, note: ct.bass, freq: noteFreq(ct.bass), dur: BGM_BEAT * 1.9 });
+    else ev.push({ kind: 'chord', chord: chord, notes: ct.triad.slice(), freqs: ct.triad.map(noteFreq), dur: BGM_BEAT * 0.9 });
+    ev.push({ kind: 'jingle', accent: pos === 0 });
+    return ev;
+  }
+
+  function bgmNoise(ctx) {
+    if (!ctx.__bgmNoise) {
+      var len = Math.floor(ctx.sampleRate * 0.3), buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0), r = rng(7);
+      for (var i = 0; i < len; i++) d[i] = r() * 2 - 1;
+      ctx.__bgmNoise = buf;
+    }
+    return ctx.__bgmNoise;
+  }
+  // percussive envelope: quick attack, exponential-ish decay (time constant tc)
+  function bgmEnv(ctx, dest, t, peak, attack, tc) {
+    var g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(peak, t + attack);
+    g.gain.setTargetAtTime(0.0001, t + attack, tc);
+    g.connect(dest);
+    return g;
+  }
+  function bgmOsc(ctx, dest, type, freq, t, stop) {
+    var o = ctx.createOscillator();
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    o.connect(dest); o.start(t); o.stop(stop);
+    return o;
+  }
+  // music-box / bell: sine fundamental + overtones (one slightly inharmonic), each decaying fast
+  var BELL_PARTIALS = [[1, 0.5, 0.5], [2, 0.2, 0.28], [3, 0.07, 0.16], [4.18, 0.05, 0.09]]; // [ratio, amp, decay tc]
+  function bgmVoice(ctx, dest, e, t, beatIndex) {
+    var i, g;
+    if (e.kind === 'melody') {
+      for (i = 0; i < BELL_PARTIALS.length; i++) {
+        var p = BELL_PARTIALS[i];
+        g = bgmEnv(ctx, dest, t, p[1], 0.004, p[2] * (e.dur > BGM_BEAT * 1.5 ? 1.5 : 1));
+        bgmOsc(ctx, g, 'sine', e.freq * p[0], t, t + Math.max(e.dur, 0.6) + 1.2);
+      }
+    } else if (e.kind === 'bass') {
+      g = bgmEnv(ctx, dest, t, 0.32, 0.012, 0.45);
+      bgmOsc(ctx, g, 'triangle', e.freq, t, t + e.dur + 0.4);
+    } else if (e.kind === 'chord') {
+      for (i = 0; i < e.freqs.length; i++) {
+        g = bgmEnv(ctx, dest, t, 0.06, 0.008, 0.14);
+        bgmOsc(ctx, g, 'triangle', e.freqs[i], t, t + e.dur + 0.3);
+      }
+    } else if (e.kind === 'jingle') {
+      // sleigh bells: a few short high-passed noise bursts ("shake"), thin and quiet
+      var hits = e.accent ? [0, 0.032, 0.07] : [0, 0.035];
+      var hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.setValueAtTime(7000, t); hp.Q.setValueAtTime(0.8, t);
+      hp.connect(dest);
+      for (i = 0; i < hits.length; i++) {
+        var th = t + hits[i];
+        g = bgmEnv(ctx, hp, th, (e.accent ? 0.16 : 0.11) * (i ? 0.6 : 1), 0.002, 0.022);
+        var src = ctx.createBufferSource(); src.buffer = bgmNoise(ctx);
+        src.connect(g);
+        src.start(th, ((((beatIndex % BGM_LOOP_BEATS) + BGM_LOOP_BEATS) % BGM_LOOP_BEATS * 3 + i) * 0.029) % 0.2, 0.09); // loop-relative -> identical each loop
+      }
+    }
+  }
+  function bgmScheduleBeat(ctx, dest, beatIndex, t) {
+    var ev = bgmEventsAt(beatIndex);
+    for (var i = 0; i < ev.length; i++) bgmVoice(ctx, dest, ev[i], t, beatIndex);
+    return ev;
+  }
+  // schedule `count` consecutive beats starting at beat `fromBeat`, first one at time t0 (used for offline rendering)
+  function bgmScheduleRange(ctx, dest, fromBeat, count, t0) {
+    for (var k = 0; k < count; k++) bgmScheduleBeat(ctx, dest, fromBeat + k, t0 + k * BGM_BEAT);
+  }
+  function bgmCreateMaster(ctx, dest) {
+    var g = ctx.createGain();
+    g.gain.setValueAtTime(BGM_MASTER, 0);
+    g.connect(dest || ctx.destination);
+    return g;
+  }
+  var BGM = {
+    TEMPO: BGM_TEMPO, BEAT: BGM_BEAT, MASTER_GAIN: BGM_MASTER, MELODY: BGM_MELODY, TIMELINE: BGM_TIMELINE,
+    CHORDS: BGM_CHORDS, CHORD_TONES: BGM_CHORD_TONES, LOOP_BEATS: BGM_LOOP_BEATS, LOOP_SEC: BGM_LOOP_SEC,
+    noteFreq: noteFreq, eventsAt: bgmEventsAt, scheduleBeat: bgmScheduleBeat, scheduleRange: bgmScheduleRange,
+    createMaster: bgmCreateMaster
+  };
+  /* ---- end BGM ---- */
+
+  /* ---- v10: 「もどす」 history (pure; the app keeps one list per target, in memory only) ----
+     op kinds: add {item} = a charm was placed; move {id, x, y} = old position; del {item, index} = a charm was
+     deleted; color {id, color} = old colour; wire {id} = a wire was drawn. undoOp reverts one op on the state. */
+  function pushHistory(hist, op) {
+    hist.push(op);
+    if (hist.length > HISTORY_MAX) hist.splice(0, hist.length - HISTORY_MAX);
+    return hist;
+  }
+  function indexById(list, id) { for (var i = 0; i < list.length; i++) if (list[i].id === id) return i; return -1; }
+  function undoOp(s, op) {
+    if (!op) return false;
+    var i;
+    if (op.k === 'add') { i = indexById(s.charms, op.item.id); if (i < 0) return false; s.charms.splice(i, 1); return true; }
+    if (op.k === 'move') { i = indexById(s.charms, op.id); if (i < 0) return false; s.charms[i].x = op.x; s.charms[i].y = op.y; return true; }
+    if (op.k === 'del') { if (indexById(s.charms, op.item.id) >= 0) return false; s.charms.splice(clamp(op.index, 0, s.charms.length), 0, op.item); return true; }
+    if (op.k === 'wire') { i = indexById(s.wires, op.id); if (i < 0) return false; s.wires.splice(i, 1); return true; }
+    return false;
+  }
+  // Pops ops until one actually applies (an op whose item is already gone is skipped). Returns the op or null.
+  function undoLast(s, hist) {
+    while (hist.length) { var op = hist.pop(); if (undoOp(s, op)) return op; }
+    return null;
+  }
+  // v10: the part of the 540x960 view that must stay visible above the (now taller) panel while decorating.
+  function targetViewBox(target) {
+    if (target === 'snowman') return { y0: 225, y1: 760 };
+    if (target === 'reindeer') return { y0: 95, y1: 750 }; // antler tips (y ~108) .. hooves
+    if (target === 'bonsai') return { y0: 160, y1: 745 };
+    if (target === 'photo') return { y0: 60, y1: 900 };
+    return { y0: 50, y1: 778 }; // trees: top star .. pot (v12: y0 78 -> 50 so the bigger トップ星 charm at the tip is not cut)
+  }
+  // Fit the box between screen y top..bottom of a stage w px wide (never larger than the normal full-stage scale).
+  function fitView(stageW, top, bottom, box) {
+    var base = stageW / W, hgt = Math.max(1, bottom - top);
+    var sc = Math.min(base, hgt / (box.y1 - box.y0));
+    var oy = top + (hgt - (box.y1 - box.y0) * sc) / 2 - box.y0 * sc;
+    if (sc >= base) oy = Math.min(0, Math.max(oy, bottom - H * base)); // full size: never leave a gap at the top
+    return { s: sc, ox: (stageW - W * sc) / 2, oy: oy, full: sc >= base };
+  }
+
+  /* ---- v3 title screen: sample tree shown behind the title on a first visit (never saved) ---- */
+  function isEmptyState(s) { return !s || (!s.charms.length && !s.wires.length); }
+  function sampleState() {
+    var s = defaultState();
+    var ch = [
+      ['topstar', 'gold', 'M', 270, 96], ['ball', 'red', 'M', 232, 262], ['ball', 'blue', 'L', 322, 380],
+      ['ball', 'pink', 'M', 196, 478], ['ball', 'silver', 'M', 362, 598], ['ball', 'gold', 'M', 152, 618],
+      ['star', 'gold', 'M', 292, 200], ['bell', 'gold', 'M', 208, 372], ['ribbon', 'red', 'M', 302, 300],
+      ['candy', 'red', 'M', 382, 520], ['stocking', 'green', 'M', 170, 545], ['snowflake', 'silver', 'M', 262, 442],
+      ['gingerman', null, 'M', 330, 470], ['present', 'blue', 'L', 242, 602], ['pinecone', null, 'M', 418, 640]
+    ];
+    var id = 1;
+    ch.forEach(function (c) {
+      s.charms.push({ id: id++, type: c[0], color: c[1] || CHARM_MAP[c[0]].def, size: c[2], x: c[3], y: c[4] });
+    });
+    // garland swags: quadratic curves sagging between two points
+    var sw = [['warm', 205, 335, 188, 232], ['colorful', 150, 405, 330, 385], ['red', 118, 440, 468, 520], ['gold', 92, 462, 590, 650]];
+    sw.forEach(function (w) {
+      var pts = [], x0 = w[1], x1 = w[2], y0 = w[3], yc = w[4];
+      for (var i = 0; i <= 24; i++) {
+        var u = i / 24, x = x0 + (x1 - x0) * u;
+        var y = (1 - u) * (1 - u) * y0 + 2 * u * (1 - u) * yc + u * u * (y0 + 6);
+        pts.push({ x: x, y: y });
+      }
+      s.wires.push({ id: id++, color: w[0], points: pts });
+    });
+    s.nextId = id;
+    return s;
+  }
+
+  return {
+    BGM: BGM, sampleState: sampleState, isEmptyState: isEmptyState,
+    W: W, H: H, EXPORT_W: EXPORT_W, EXPORT_H: EXPORT_H, BULB_SPACING: BULB_SPACING, STORAGE_KEY: STORAGE_KEY,
+    WATERMARK: WATERMARK, FONT: FONT, CHARMS: CHARMS, CHARM_MAP: CHARM_MAP, CHARM_COLORS: CHARM_COLORS, COLOR_IDS: COLOR_IDS,
+    SIZES: SIZES, LIGHT_COLORS: LIGHT_COLORS, LIGHT_NAMES: LIGHT_NAMES, LIGHT_HEX: LIGHT_HEX, COLORFUL: COLORFUL,
+    TREES: TREES, TREE_NAMES: TREE_NAMES, BGS: BGS, BG_NAMES: BG_NAMES, TREE: TREE,
+    pathLength: pathLength, placeBulbs: placeBulbs, bulbColor: bulbColor, bulbBrightness: bulbBrightness,
+    LIGHT_PERIOD: LIGHT_PERIOD, LIGHT_WAVE: LIGHT_WAVE, LIGHT_MIN: LIGHT_MIN, charmColorOf: charmColorOf,
+    // v10
+    DEFAULT_SIZE: DEFAULT_SIZE, CHARM_SCALE: CHARM_SCALE, CHARM_R: CHARM_R, HISTORY_MAX: HISTORY_MAX, pushHistory: pushHistory, undoOp: undoOp, undoLast: undoLast,
+    targetViewBox: targetViewBox, fitView: fitView,
+    isOnTree: isOnTree, charmRadius: charmRadius, hitCharm: hitCharm, distToWire: distToWire, findWireAt: findWireAt,
+    defaultState: defaultState, sanitize: sanitize, serialize: serialize, deserialize: deserialize, saveTo: saveTo, loadFrom: loadFrom,
+    chooseShareMethod: chooseShareMethod, drawBackground: drawBackground, drawTree: drawTree, drawCharm: drawCharm,
+    drawScene: drawScene, drawWatermark: drawWatermark, renderExport: renderExport, staticFlakes: staticFlakes,
+    // v4 photo mode
+    SCENES: SCENES, PHOTO_BGS: PHOTO_BGS, PHOTO_BG_NAMES: PHOTO_BG_NAMES, FIRE: FIRE,
+    drawFireplace: drawFireplace, drawFireFlames: drawFireFlames, drawPhotoBackdrop: drawPhotoBackdrop, drawPhotoImage: drawPhotoImage, photoBgOf: photoBgOf,
+    PHOTO_MAX: PHOTO_MAX, ZOOM_MIN: ZOOM_MIN, ZOOM_MAX: ZOOM_MAX, PHOTO_FIT: PHOTO_FIT, PHOTO_BACKDROP: PHOTO_BACKDROP,
+    fitWithin: fitWithin, fitRect: fitRect, clampAdjust: clampAdjust, hasTransparency: hasTransparency,
+    canPlaceCharm: canPlaceCharm, setScene: setScene, photoDeco: photoDeco, resetPhotoDeco: resetPhotoDeco,
+    photoChangeNeedsConfirm: photoChangeNeedsConfirm, photoSignature: photoSignature, drawPhotoLayer: drawPhotoLayer,
+    defaultPhotoAdj: defaultPhotoAdj,
+    // v8 targets
+    FIGURES: FIGURES, DRAWN: DRAWN, TARGETS: TARGETS, TARGET_NAMES: TARGET_NAMES, TARGET_SPOTS: TARGET_SPOTS,
+    SNOWMAN: SNOWMAN, REINDEER: REINDEER, BONSAI: BONSAI, ZONES: ZONES,
+    isIndoor: isIndoor, snowFalls: snowFalls,
+    isOnTarget: isOnTarget, targetOf: targetOf, setTarget: setTarget, decoOf: decoOf, viewOf: viewOf,
+    drawTarget: drawTarget, drawSnowman: drawSnowman, drawReindeer: drawReindeer, drawBonsai: drawBonsai
+  };
+})();
+if (typeof module !== 'undefined' && module.exports) module.exports = TreeCore;
+</script>
+
+<script id="app">
+(function () {
+  'use strict';
+  var C = TreeCore, W = C.W, H = C.H;
+  var $ = function (id) { return document.getElementById(id); };
+  var stage = $('stage'), cv = $('cv'), ctx = cv.getContext('2d');
+
+  var store = null;
+  try { store = window.localStorage; } catch (e) { store = null; }
+  var state = store ? C.loadFrom(store) : C.defaultState();
+  // v10: ui.history = the 「もどす」 list for the active target (in memory; cleared when the target / photo changes)
+  var ui = { mode: 'charm', charmType: 'ball', selectedId: null, wireColor: 'warm',
+    drawing: null, drag: null, history: [] };
+  var view = { s: 1, ox: 0, oy: 0, full: true }; // v10: screen = o + logical * s (CSS px inside the stage)
+  var scale = 1, staticLayer = null, staticKey = '', photoLayer = null, photoKey = ''; // v6: photo layer cached apart
+  var titleOpen = true, sampleScene = null; // v3: the title screen is shown on every load
+  // v4: the decoded photo lives only in memory for this session: { img: canvas(<=2048), w, h, sig, id }
+  var photo = null, photoSeq = 0;
+  // v8: target screen (対象選択). sel = the target shown in the preview; the state switches only on 決定.
+  var pick = { open: false, sel: C.targetOf(state), bg: state.bg, photoBg: C.photoBgOf(state) };
+
+  /* ---------- sound (tiny, optional) ---------- */
+  var actx = null;
+  function getCtx() {
+    if (!actx) { var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; actx = new AC(); }
+    return actx;
+  }
+  function blip(freq, dur, type, vol) {
+    try {
+      if (!getCtx()) return;
+      if (actx.state === 'suspended' && document.visibilityState !== 'hidden') actx.resume();
+      var o = actx.createOscillator(), g = actx.createGain(), now = actx.currentTime;
+      o.type = type || 'sine'; o.frequency.setValueAtTime(freq, now);
+      g.gain.setValueAtTime(0.0001, now); g.gain.exponentialRampToValueAtTime(vol || 0.08, now + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + (dur || 0.15));
+      o.connect(g); g.connect(actx.destination); o.start(now); o.stop(now + (dur || 0.15) + 0.02);
+    } catch (e) { /* no sound */ }
+  }
+  function chime() { blip(1318, 0.25, 'sine', 0.06); setTimeout(function () { blip(1760, 0.3, 'sine', 0.05); }, 70); }
+
+  /* ---------- BGM (v2) ---------- */
+  // Starts only after the first user gesture (autoplay policy). Look-ahead scheduler: beats are queued
+  // ~0.25s ahead on the AudioContext clock, so timing does not depend on setInterval jitter.
+  var bgm = { master: null, analyser: null, timer: 0, nextBeat: 0, nextTime: 0, sync: true, scheduled: 0, unlocked: false };
+  var BGM_LOOKAHEAD = 0.25, BGM_TICK_MS = 50;
+  function bgmTick() {
+    if (!actx || actx.state !== 'running' || !bgm.master) return;
+    var now = actx.currentTime;
+    if (bgm.sync || bgm.nextTime < now - 0.05) { bgm.nextTime = now + 0.06; bgm.sync = false; } // (re)align after start / stall
+    while (bgm.nextTime < now + BGM_LOOKAHEAD) {
+      C.BGM.scheduleBeat(actx, bgm.master, bgm.nextBeat, bgm.nextTime);
+      bgm.nextBeat = (bgm.nextBeat + 1) % C.BGM.LOOP_BEATS;
+      bgm.nextTime += C.BGM.BEAT;
+      bgm.scheduled++;
+    }
+  }
+  function bgmStart() {
+    if (!actx || bgm.master || document.visibilityState === 'hidden') return; // v10: BGM is always on
+    bgm.master = C.BGM.createMaster(actx, bgm.analyser);
+    bgm.sync = true;
+    bgmTick();
+    bgm.timer = setInterval(bgmTick, BGM_TICK_MS);
+  }
+  function bgmStop(immediate) {
+    clearInterval(bgm.timer); bgm.timer = 0;
+    var m = bgm.master; bgm.master = null;
+    if (!m) return;
+    if (immediate) { try { m.disconnect(); } catch (e) { /* ignore */ } return; }
+    try { m.gain.cancelScheduledValues(actx.currentTime); m.gain.setTargetAtTime(0, actx.currentTime, 0.03); } catch (e) { /* ignore */ }
+    setTimeout(function () { try { m.disconnect(); } catch (e) { /* ignore */ } }, 300);
+  }
+  function unlockAudio() {
+    var c;
+    try { c = getCtx(); } catch (e) { c = null; }
+    if (!c) return;
+    bgm.unlocked = true;
+    if (!bgm.analyser) { bgm.analyser = c.createAnalyser(); bgm.analyser.fftSize = 2048; bgm.analyser.connect(c.destination); }
+    if (c.state !== 'running') { try { var pr = c.resume(); if (pr && pr.catch) pr.catch(function () {}); } catch (e) { /* ignore */ } }
+    bgmStart(); // the scheduler waits until the context is actually running
+  }
+  function onGesture(e) {
+    if (document.visibilityState === 'hidden') return;
+    if (titleOpen && !(e && e.target && e.target.id === 'tStart')) return; // v3: only 「はじめる」 counts while the title is up
+    if (actx && actx.state === 'running' && bgm.master) return;
+    unlockAudio();
+  }
+  ['pointerdown', 'touchend', 'click', 'keydown'].forEach(function (ev) { window.addEventListener(ev, onGesture, true); });
+  document.addEventListener('visibilitychange', function () {
+    if (!actx) return;
+    if (document.visibilityState === 'hidden') {
+      bgmStop(true);
+      try { var p = actx.suspend(); if (p && p.catch) p.catch(function () {}); } catch (e) { /* ignore */ }
+    } else if (bgm.unlocked) {
+      try { var q = actx.resume(); if (q && q.catch) q.catch(function () {}); } catch (e) { /* ignore */ }
+      bgmStart();
+    }
+  });
+  function bgmLevel() { // RMS of what the BGM bus is outputting right now
+    if (!bgm.analyser) return 0;
+    var a = new Float32Array(bgm.analyser.fftSize), s = 0;
+    bgm.analyser.getFloatTimeDomainData(a);
+    for (var i = 0; i < a.length; i++) s += a[i] * a[i];
+    return Math.sqrt(s / a.length);
+  }
+
+  /* ---------- persistence ---------- */
+  var saveTimer = 0;
+  function changed() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(function () { if (store) C.saveTo(store, state); }, 250);
+  }
+
+  /* ---------- layout ---------- */
+  function layout() {
+    var vw = window.innerWidth, vh = window.innerHeight;
+    var w = Math.min(vw, vh * 9 / 16), h = w * 16 / 9;
+    stage.style.width = w + 'px'; stage.style.height = h + 'px';
+    stage.style.setProperty('--u', (w / W) + 'px');
+    var dpr = Math.min(window.devicePixelRatio || 1, 3);
+    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+    scale = cv.width / W;
+    staticKey = ''; photoKey = '';
+    computeView();
+    var pv = $('tgPreview'); // v8: preview = 300x533 logical units (9:16) on the target screen
+    pv.width = Math.round(300 * (w / W) * dpr); pv.height = Math.round(pv.width * 16 / 9);
+  }
+  function getStatic() {
+    var isPhoto = state.scene === 'photo', a = state.photo;
+    var key = isPhoto ? 'photo|' + C.photoBgOf(state) + '|' + cv.width
+      : state.tree + '|' + state.bg + '|' + cv.width;
+    if (key !== staticKey) {
+      if (!staticLayer || staticLayer.width !== cv.width || staticLayer.height !== cv.height) {
+        staticLayer = document.createElement('canvas');
+        staticLayer.width = cv.width; staticLayer.height = cv.height;
+      }
+      var s = staticLayer.getContext('2d');
+      s.setTransform(1, 0, 0, 1, 0, 0); s.clearRect(0, 0, staticLayer.width, staticLayer.height);
+      s.setTransform(scale, 0, 0, scale, 0, 0);
+      if (isPhoto) C.drawPhotoBackdrop(s, C.photoBgOf(state)); // v6: backdrop only (photo on its own layer)
+      else { C.drawBackground(s, state.bg); C.drawTarget(s, state.tree); } // v8: tree or figure
+      staticKey = key;
+    }
+    return staticLayer;
+  }
+  // v6: the fitted photo (or placeholder) on a transparent canvas, drawn above the backdrop + flames every frame.
+  function getPhotoLayer() {
+    if (state.scene !== 'photo') return null;
+    var a = state.photo, bg = C.photoBgOf(state);
+    var key = (photo ? photo.id : 0) + '|' + a.z + '|' + a.x + '|' + a.y + '|' + (photo ? '' : bg) + '|' + cv.width;
+    if (key !== photoKey) {
+      if (!photoLayer || photoLayer.width !== cv.width || photoLayer.height !== cv.height) {
+        photoLayer = document.createElement('canvas');
+        photoLayer.width = cv.width; photoLayer.height = cv.height;
+      }
+      var s = photoLayer.getContext('2d');
+      s.setTransform(1, 0, 0, 1, 0, 0); s.clearRect(0, 0, photoLayer.width, photoLayer.height);
+      s.setTransform(scale, 0, 0, scale, 0, 0);
+      C.drawPhotoImage(s, photo ? photo.img : null, photo ? photo.w : 1, photo ? photo.h : 1, a, bg);
+      photoKey = key;
+    }
+    return photoLayer;
+  }
+
+  /* ---------- v10 view fit ---------- */
+  // The panel is taller now (big buttons), so while decorating the scene is scaled down just enough for the whole
+  // target to sit between the top of the screen and the panel. Title / target screen / export are unaffected.
+  // v12: no top bar any more — only a small margin at the top (the 「‹ もどる」 button floats over the corner).
+  var delBottom = '';
+  function computeView() {
+    var w = stage.clientWidth || 1, base = w / W, panelH = $('panel').offsetHeight;
+    var db = Math.round(panelH + Math.max(8, w / W * 10)) + 'px'; // 削除 floats just above the panel
+    if (db !== delBottom) { delBottom = db; $('btnDelCharm').style.bottom = db; }
+    if (titleOpen) { view = { s: base, ox: 0, oy: 0, full: true }; return view; }
+    var top = Math.max(6, w / W * 8), bottom = stage.clientHeight - panelH;
+    view = C.fitView(w, top, bottom, C.targetViewBox(C.targetOf(state)));
+    return view;
+  }
+  /* ---------- snow ---------- */
+  var flakes = [];
+  (function () { for (var i = 0; i < 110; i++) flakes.push({ x: Math.random() * W, y: Math.random() * H, r: 0.8 + Math.random() * 2.6, a: 0.45 + Math.random() * 0.5, vy: 18 + Math.random() * 40, ph: Math.random() * 6.28 }); })();
+  function stepSnow(dt, t) {
+    for (var i = 0; i < flakes.length; i++) {
+      var f = flakes[i];
+      f.y += f.vy * dt * (0.5 + f.r / 3.4);
+      f.x += Math.sin(t * 0.8 + f.ph) * 12 * dt;
+      if (f.y > H + 4) { f.y = -4; f.x = Math.random() * W; }
+      if (f.x < -4) f.x = W + 4; if (f.x > W + 4) f.x = -4;
+    }
+  }
+
+  /* ---------- render loop ---------- */
+  var last = performance.now();
+  function frame(now) {
+    var dt = Math.min(0.05, (now - last) / 1000); last = now;
+    var t = now / 1000;
+    stepSnow(dt, t); // v10: no snow switch (whether it shows is decided by the background)
+    var dpr = cv.width / (stage.clientWidth || 1);
+    computeView();
+    if (!view.full) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      var bgFill = ctx.createLinearGradient(0, 0, 0, cv.height); // plain dark surround (no second moon etc.)
+      bgFill.addColorStop(0, '#0d1330'); bgFill.addColorStop(1, '#05070f');
+      ctx.fillStyle = bgFill; ctx.fillRect(0, 0, cv.width, cv.height);
+      ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 18 * dpr; ctx.fillStyle = '#000';
+      ctx.fillRect(view.ox * dpr, view.oy * dpr, W * view.s * dpr, H * view.s * dpr); ctx.restore();
+    }
+    ctx.setTransform(view.s * dpr, 0, 0, view.s * dpr, view.ox * dpr, view.oy * dpr);
+    if (!view.full) { ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip(); }
+    // v3: first visit -> a decorated sample tree behind the title (tree scene only)
+    var showSample = titleOpen && state.scene === 'tree' && C.isEmptyState(state);
+    var scene = showSample ? (sampleScene || (sampleScene = C.sampleState())) : state;
+    if (showSample) { sampleScene.tree = C.TREES.indexOf(state.tree) >= 0 ? state.tree : 'classic'; sampleScene.bg = state.bg; } // v8: the sample is a tree
+    C.drawScene(ctx, scene, { t: t, flakes: flakes, selectedId: (!titleOpen && ui.mode === 'charm') ? ui.selectedId : null,
+      drawing: ui.drawing, staticLayer: getStatic(), photoLayer: getPhotoLayer(), hideDeco: state.scene === 'photo' && !photo });
+    if (!view.full) ctx.restore();
+    if (pick.open) drawTargetPreview(t); // v8: live preview on the target screen
+    requestAnimationFrame(frame);
+  }
+
+  /* ---------- toast & modals ---------- */
+  var toastTimer = 0;
+  function toast(msg) {
+    var el = $('toast'); el.textContent = msg; el.classList.add('show');
+    el.style.bottom = pick.open ? '56%' : ($('panel').offsetHeight + 12) + 'px'; // v12: on the target screen, over the preview (not the background row)
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { el.classList.remove('show'); }, 1800);
+  }
+  var confirmCb = null;
+  function askConfirm(title, text, cb, yesLabel) {
+    $('confirmTitle').textContent = title; $('confirmText').textContent = text;
+    $('confirmYes').textContent = yesLabel || 'はい';
+    confirmCb = cb; $('confirmModal').classList.add('show');
+  }
+  $('confirmNo').onclick = function () { $('confirmModal').classList.remove('show'); confirmCb = null; };
+  $('confirmYes').onclick = function () { $('confirmModal').classList.remove('show'); var cb = confirmCb; confirmCb = null; if (cb) cb(); };
+
+  /* ---------- pointer input ---------- */
+  function toLogical(e) {
+    var r = cv.getBoundingClientRect(), k = (stage.clientWidth || r.width) / r.width; // k = 1 unless the stage is CSS-scaled
+    return { x: ((e.clientX - r.left) * k - view.ox) / view.s, y: ((e.clientY - r.top) * k - view.oy) / view.s };
+  }
+  function toClient(x, y) { // logical -> client px (used by the on-screen tests)
+    var r = cv.getBoundingClientRect(), k = r.width / (stage.clientWidth || r.width);
+    return { x: r.left + (view.ox + x * view.s) * k, y: r.top + (view.oy + y * view.s) * k };
+  }
+  function record(op) { C.pushHistory(ui.history, op); }
+  function findCharm(id) { for (var i = 0; i < state.charms.length; i++) if (state.charms[i].id === id) return state.charms[i]; return null; }
+
+  cv.addEventListener('pointerdown', function (e) {
+    e.preventDefault();
+    if (titleOpen || pick.open) return; // v3: no canvas input while the title is up; v8: nor while the target screen is
+    var p = toLogical(e);
+    try { cv.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    if (state.scene === 'photo' && !photo) { toast('写真をえらんでね'); return; } // v4: decorations need the photo
+    if (ui.mode === 'photo') { photoPointerDown(e, p); return; }
+    if (ui.mode === 'charm') {
+      var hit = C.hitCharm(state.charms, p.x, p.y);
+      if (hit) {
+        ui.selectedId = hit.id;
+        ui.drag = { id: hit.id, dx: hit.x - p.x, dy: hit.y - p.y, moved: false, x0: hit.x, y0: hit.y, sx: p.x, sy: p.y };
+        blip(660, 0.06, 'triangle', 0.04);
+      } else if (C.canPlaceCharm(state, p.x, p.y)) { // v8: inside the active target (photo: anywhere)
+        // v11: no colour choice — every new charm gets its type's fixed colour (C.charmColorOf)
+        var c = { id: state.nextId++, type: ui.charmType, color: C.charmColorOf(ui.charmType), size: C.DEFAULT_SIZE, x: p.x, y: p.y };
+        state.charms.push(c);
+        record({ k: 'add', item: c });
+        ui.selectedId = c.id;
+        ui.drag = { id: c.id, dx: 0, dy: 0, moved: false, fresh: true, sx: p.x, sy: p.y };
+        blip(880, 0.12, 'sine', 0.07);
+        changed();
+      } else {
+        ui.selectedId = null;
+        toast(C.TARGET_SPOTS[C.targetOf(state)] + 'の上をタップして飾ってね');
+      }
+      refreshUI();
+    } else if (ui.mode === 'wire') {
+      ui.drawing = { id: state.nextId, color: ui.wireColor, points: [p] };
+    }
+  });
+  cv.addEventListener('pointermove', function (e) {
+    if (ui.pan || ui.pinch) { e.preventDefault(); photoPointerMove(e, toLogical(e)); return; }
+    if (!ui.drag && !ui.drawing) return;
+    e.preventDefault();
+    var p = toLogical(e);
+    if (ui.drag) {
+      var c = findCharm(ui.drag.id);
+      if (!c) return;
+      if (!ui.drag.moved && Math.hypot(p.x - ui.drag.sx, p.y - ui.drag.sy) < 4) return; // a tap is not a move
+      ui.drag.moved = true;
+      c.x = Math.max(0, Math.min(W, p.x + ui.drag.dx)); c.y = Math.max(0, Math.min(H, p.y + ui.drag.dy));
+    } else if (ui.drawing) {
+      var pts = ui.drawing.points, lp = pts[pts.length - 1];
+      if (Math.hypot(p.x - lp.x, p.y - lp.y) >= 4 && pts.length < 3000) pts.push({ x: Math.max(0, Math.min(W, p.x)), y: Math.max(0, Math.min(H, p.y)) });
+    }
+  });
+  function endPointer(e) {
+    if (photoPointerUp(e)) return;
+    if (ui.drag) {
+      var d = ui.drag; ui.drag = null;
+      if (d.moved && !d.fresh) record({ k: 'move', id: d.id, x: d.x0, y: d.y0 }); // a fresh charm: undo removes it anyway
+      changed(); refreshUI();
+    }
+    if (ui.drawing) {
+      var w = ui.drawing; ui.drawing = null;
+      if (state.wires.length >= 120) { toast('電気線は120本までです'); return; }
+      w.id = state.nextId++;
+      state.wires.push(w);
+      record({ k: 'wire', id: w.id });
+      var n = C.placeBulbs(w.points).length;
+      blip(520 + Math.min(n, 40) * 12, 0.15, 'sine', 0.05);
+      changed(); refreshUI();
+    }
+  }
+  cv.addEventListener('pointerup', endPointer);
+  cv.addEventListener('pointercancel', endPointer);
+
+  /* ---------- UI build ---------- */
+  // v10: short tile labels (the full name is shown in a toast when a tile is tapped)
+  var SHORT = { star: '星', ball: 'ボール', bell: 'ベル', ribbon: 'リボン', candy: 'ステッキ', stocking: 'くつした',
+    snowflake: '雪の結晶', gingerman: 'クッキー', present: 'ギフト', pinecone: '松かさ', reindeer: 'トナカイ', topstar: 'トップ星' };
+  var charmList = $('charmList');
+  C.CHARMS.forEach(function (m) {
+    var b = document.createElement('button');
+    b.className = 'tile'; b.dataset.type = m.id; b.setAttribute('aria-label', m.name);
+    var ic = document.createElement('canvas'); ic.width = 80; ic.height = 80;
+    var ictx = ic.getContext('2d'); ictx.scale(2, 2);
+    C.drawCharm(ictx, { type: m.id, color: m.def, x: 20, y: 21 }, false, m.id === 'topstar' ? C.SIZES.S * 1.5 : C.SIZES.M); // icon size unchanged
+    var lab = document.createElement('span'); lab.textContent = SHORT[m.id] || m.name;
+    b.appendChild(ic); b.appendChild(lab);
+    b.onclick = function () {
+      ui.charmType = m.id; ui.selectedId = null;
+      refreshUI(); toast(m.name + '：' + C.TARGET_SPOTS[C.targetOf(state)] + 'をタップ');
+    };
+    charmList.appendChild(b);
+  });
+  // v11: the charm colour circles are gone (each type is drawn in its fixed colour)
+  $('btnDelCharm').onclick = function () {
+    var c = findCharm(ui.selectedId);
+    if (!c) return;
+    var idx = state.charms.indexOf(c);
+    state.charms.splice(idx, 1);
+    record({ k: 'del', item: c, index: idx });
+    blip(300, 0.12, 'square', 0.03);
+    ui.selectedId = null; changed(); refreshUI(); toast('削除しました（もどすで戻せます）');
+  };
+  var lightRow = $('lightColors');
+  C.LIGHT_COLORS.forEach(function (id) {
+    var b = document.createElement('button');
+    b.className = 'lsw'; b.dataset.color = id; b.title = C.LIGHT_NAMES[id]; b.setAttribute('aria-label', C.LIGHT_NAMES[id]);
+    if (id === 'colorful') { b.style.background = 'conic-gradient(' + C.COLORFUL.concat([C.COLORFUL[0]]).join(',') + ')'; b.style.color = '#ffd23f'; }
+    else { b.style.background = 'radial-gradient(circle at 35% 30%, #fff, ' + C.LIGHT_HEX[id] + ' 45%)'; b.style.color = C.LIGHT_HEX[id]; }
+    b.onclick = function () { ui.wireColor = id; refreshUI(); };
+    var opt = document.createElement('div'); opt.className = 'lopt';
+    var n = document.createElement('span'); n.dataset.color = id; n.textContent = C.LIGHT_NAMES[id];
+    opt.appendChild(b); opt.appendChild(n); lightRow.appendChild(opt);
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (b) {
+    b.onclick = function () { ui.mode = b.dataset.mode; if (ui.mode !== 'charm') ui.selectedId = null; refreshUI(); };
+  });
+  // v10: one 「もどす」 for everything (replaces 線を1本戻す / 消したものを戻す / 全消し)
+  var UNDO_MSG = { add: 'チャームを置く前にもどしました', move: 'チャームの位置をもどしました', del: '削除したチャームをもどしました',
+    wire: '電気線を1本もどしました' };
+  function undo() {
+    var op = C.undoLast(state, ui.history);
+    if (!op) { toast('もどせる操作がありません'); refreshUI(); return; }
+    if (ui.selectedId != null && !findCharm(ui.selectedId)) ui.selectedId = null;
+    blip(440, 0.1, 'triangle', 0.05);
+    changed(); refreshUI(); toast(UNDO_MSG[op.k]);
+  }
+  $('btnUndo').onclick = undo;
+  // v12: 「‹ もどる」 is the only way back to the target screen (target + background are changed there)
+  $('btnBack').onclick = function () { showTargets(); refreshUI(); };
+
+  /* ---------- v4 photo mode (app) ---------- */
+  // Privacy: the file is decoded locally (createImageBitmap / <img> on a blob: URL). Nothing is sent anywhere
+  // and the pixels are never written to localStorage — only decorations, zoom/position and a short fingerprint.
+  var PHOTO_FAIL_MSG = 'この画像は読み込めませんでした。スクリーンショットやJPEGで試してください';
+  var noticeTimer = 0;
+  function showNotice(msg) {
+    var el = $('notice'); el.textContent = msg; el.classList.add('show');
+    clearTimeout(noticeTimer); noticeTimer = setTimeout(function () { el.classList.remove('show'); }, 6000);
+  }
+  $('notice').onclick = function () { $('notice').classList.remove('show'); };
+  // v8: switch the decorated target (each target keeps its own charms / wires)
+  function switchTarget(target) {
+    C.setTarget(state, target);
+    ui.history = []; ui.selectedId = null; ui.drawing = null; ui.drag = null; ui.pan = null; ui.pinch = null;
+    if (target !== 'photo' && ui.mode === 'photo') ui.mode = 'charm';
+    changed(); refreshUI();
+  }
+  function openPicker() {
+    var inp = $('photoInput');
+    inp.value = ''; // allow choosing the same file again
+    inp.click();
+  }
+  function decodeViaImg(file) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onload = function () { resolve({ src: img, done: function () { URL.revokeObjectURL(url); } }); };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('decode')); };
+      img.src = url;
+    });
+  }
+  function decodeAny(file) {
+    if (typeof window.createImageBitmap !== 'function') return decodeViaImg(file);
+    var wrap = function (bmp) { return { src: bmp, done: function () { if (bmp.close) bmp.close(); } }; };
+    return createImageBitmap(file, { imageOrientation: 'from-image' }) // EXIF orientation applied
+      .catch(function () { return createImageBitmap(file); })            // browsers without the option
+      .then(wrap, function () { return decodeViaImg(file); });          // last resort: <img> (also honours EXIF)
+  }
+  function decodePhoto(file) {
+    return decodeAny(file).then(function (d) {
+      var src = d.src, w = src.naturalWidth || src.width, h = src.naturalHeight || src.height;
+      if (!(w > 0 && h > 0)) { d.done(); throw new Error('empty'); }
+      var f = C.fitWithin(w, h, C.PHOTO_MAX);
+      var c = makeCanvas(f.w, f.h), g = c.getContext('2d');
+      g.imageSmoothingEnabled = true;
+      try { g.imageSmoothingQuality = 'high'; } catch (e) { /* ignore */ }
+      g.drawImage(src, 0, 0, f.w, f.h);
+      d.done();
+      var th = makeCanvas(16, 16), tg = th.getContext('2d');
+      tg.drawImage(c, 0, 0, 16, 16);
+      var sig = C.photoSignature(f.w, f.h, tg.getImageData(0, 0, 16, 16).data);
+      // v5: transparency check on a 128px thumbnail (small transparent areas survive the downscale)
+      var ak = Math.min(1, 128 / Math.max(f.w, f.h)), aw = Math.max(1, Math.round(f.w * ak)), ah = Math.max(1, Math.round(f.h * ak));
+      var at = makeCanvas(aw, ah), ag = at.getContext('2d');
+      ag.drawImage(c, 0, 0, aw, ah);
+      var alpha = C.hasTransparency(ag.getImageData(0, 0, aw, ah).data);
+      return { img: c, w: f.w, h: f.h, sig: sig, id: ++photoSeq, srcW: w, srcH: h, alpha: alpha };
+    });
+  }
+  function applyPhoto(ph) {
+    var fresh = state.photoSig !== ph.sig;
+    photo = ph;
+    // v8: from the target screen the photo is only previewed (the target switches on 決定)
+    if (state.scene !== 'photo' && !pick.open) C.setTarget(state, 'photo');
+    if (fresh) C.resetPhotoDeco(state, ph.sig);
+    state.photo = C.clampAdjust(state.photo, ph.w, ph.h);
+    if (fresh || state.scene === 'photo') ui.history = [];
+    ui.selectedId = null; ui.drawing = null; ui.drag = null; ui.pan = null; ui.pinch = null;
+    $('notice').classList.remove('show');
+    changed(); refreshUI(); refreshTargets();
+    var pd = C.photoDeco(state);
+    toast(!fresh && (pd.charms.length || pd.wires.length) ? 'この写真の飾りを戻しました'
+      : ph.alpha ? '透過画像を' + C.PHOTO_BG_NAMES[C.photoBgOf(state)] + 'に重ねました' : '写真を読み込みました');
+  }
+  function onPhotoFile(file) {
+    if (!file) return;
+    decodePhoto(file).then(function (ph) {
+      if (C.photoChangeNeedsConfirm(state, ph.sig)) {
+        var d = C.photoDeco(state);
+        askConfirm('写真を差し替えますか？', '今の写真の飾り（チャーム ' + d.charms.length + '個・電気線 ' + d.wires.length + '本）はリセットされます。',
+          function () { applyPhoto(ph); }, '差し替える');
+      } else applyPhoto(ph);
+    }, function () { showNotice(PHOTO_FAIL_MSG); refreshUI(); refreshTargets(); });
+  }
+  $('photoInput').addEventListener('change', function () {
+    var f = this.files && this.files[0];
+    onPhotoFile(f);
+  });
+  $('btnPickPhoto').onclick = openPicker;
+
+  // 「写真を動かす」: drag = move, two fingers = zoom; slider / ± as a simple alternative. Values are saved.
+  function setAdj(a, save) {
+    if (!photo) return;
+    state.photo = C.clampAdjust(a, photo.w, photo.h);
+    $('zoomRange').value = String(Math.round(state.photo.z * 100));
+    if (save) changed();
+  }
+  var touches = {};
+  function photoPointerDown(e, p) {
+    if (!photo) return;
+    touches[e.pointerId] = p;
+    var ids = Object.keys(touches);
+    if (ids.length >= 2) {
+      var a = touches[ids[0]], b = touches[ids[1]];
+      ui.pan = null;
+      ui.pinch = { d: Math.max(10, Math.hypot(a.x - b.x, a.y - b.y)), z: state.photo.z, x: state.photo.x, y: state.photo.y,
+        mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
+    } else {
+      ui.pan = { sx: p.x, sy: p.y, x: state.photo.x, y: state.photo.y };
+    }
+  }
+  function photoPointerMove(e, p) {
+    if (!(e.pointerId in touches)) return;
+    touches[e.pointerId] = p;
+    if (ui.pinch) {
+      var ids = Object.keys(touches);
+      if (ids.length < 2) return;
+      var a = touches[ids[0]], b = touches[ids[1]], pc = ui.pinch;
+      var k = Math.hypot(a.x - b.x, a.y - b.y) / pc.d;
+      setAdj({ z: pc.z * k, x: pc.x + ((a.x + b.x) / 2 - pc.mx), y: pc.y + ((a.y + b.y) / 2 - pc.my) }, false);
+    } else if (ui.pan) {
+      setAdj({ z: state.photo.z, x: ui.pan.x + (p.x - ui.pan.sx), y: ui.pan.y + (p.y - ui.pan.sy) }, false);
+    }
+  }
+  function photoPointerUp(e) {
+    if (!e || !(e.pointerId in touches)) return false;
+    delete touches[e.pointerId];
+    var left = Object.keys(touches);
+    if (ui.pinch && left.length === 1) { // continue as a drag with the remaining finger
+      var q = touches[left[0]];
+      ui.pinch = null; ui.pan = { sx: q.x, sy: q.y, x: state.photo.x, y: state.photo.y };
+    } else if (!left.length) { ui.pan = null; ui.pinch = null; }
+    changed();
+    return true;
+  }
+  $('zoomRange').addEventListener('input', function () { setAdj({ z: +this.value / 100, x: state.photo.x, y: state.photo.y }, true); });
+  $('btnZoomIn').onclick = function () { setAdj({ z: state.photo.z * 1.15, x: state.photo.x, y: state.photo.y }, true); };
+  $('btnZoomOut').onclick = function () { setAdj({ z: state.photo.z / 1.15, x: state.photo.x, y: state.photo.y }, true); };
+  $('btnPhotoReset').onclick = function () { setAdj(C.defaultPhotoAdj(), true); };
+  $('btnLit').onclick = function () { state.lit = !state.lit; if (state.lit) chime(); else blip(220, 0.12, 'sine', 0.05); changed(); refreshUI(); };
+
+  function refreshUI() {
+    var isPhoto = state.scene === 'photo';
+    if (!isPhoto && ui.mode === 'photo') ui.mode = 'charm';
+    Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (b) { b.classList.toggle('on', b.dataset.mode === ui.mode); });
+    $('box-charm').style.display = ui.mode === 'charm' ? 'block' : 'none';
+    $('box-wire').style.display = ui.mode === 'wire' ? 'block' : 'none';
+    var sel = findCharm(ui.selectedId);
+    Array.prototype.forEach.call(charmList.children, function (b) { b.classList.toggle('on', b.dataset.type === ui.charmType); });
+    // v12: no hint text; 削除 floats over the scene (only while a placed charm is selected, never on other screens)
+    $('btnDelCharm').classList.toggle('show', !!sel && ui.mode === 'charm' && !pick.open && !titleOpen);
+    $('btnDelCharm').disabled = !sel;
+    Array.prototype.forEach.call(lightRow.querySelectorAll('.lsw, span'), function (b) { b.classList.toggle('on', b.dataset.color === ui.wireColor); });
+    $('btnUndo').disabled = !ui.history.length;
+    // v12: no top bar. Target, background and the photo are all chosen on the target screen (「‹ もどる」).
+    $('tabPhoto').style.display = isPhoto ? 'block' : 'none';
+    $('box-photo').style.display = ui.mode === 'photo' ? 'block' : 'none';
+    $('photoPick').classList.toggle('show', isPhoto && !photo);
+    $('zoomRange').value = String(Math.round(state.photo.z * 100));
+    $('zoomRange').disabled = $('btnZoomIn').disabled = $('btnZoomOut').disabled = $('btnPhotoReset').disabled = !photo;
+    $('btnLit').textContent = state.lit ? '点灯 ON' : '点灯 OFF';
+    $('btnLit').classList.toggle('on', state.lit);
+    $('btnLit').setAttribute('aria-pressed', state.lit ? 'true' : 'false');
+  }
+
+  /* ---------- v8 target screen (対象選択) ---------- */
+  // Buttons for the 7 targets (with small thumbnails drawn by the same Canvas functions), a live preview that draws
+  // the selected target with its own background and decorations (C.viewOf -> C.drawScene), and 決定.
+  var tgList = $('tgList'), tgPv = $('tgPreview'), tgCtx = tgPv.getContext('2d');
+  function drawThumb(c, target) {
+    var g = c.getContext('2d'), k = c.width / 760;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height);
+    g.setTransform(k, 0, 0, k, c.width / 2 - 270 * k, c.height / 2 - 432 * k);
+    if (target === 'photo') {
+      g.fillStyle = 'rgba(255,255,255,0.9)'; g.fillRect(40, 130, 460, 600);
+      C.drawPhotoImage(g, null, 1, 1, C.defaultPhotoAdj(), 'snow');
+    } else C.drawTarget(g, target);
+  }
+  C.TARGETS.forEach(function (id) {
+    var b = document.createElement('button');
+    b.className = 'tgBtn'; b.type = 'button'; b.dataset.target = id;
+    var ic = document.createElement('canvas'); ic.width = 92; ic.height = 92;
+    drawThumb(ic, id);
+    var lab = document.createElement('span'); lab.textContent = C.TARGET_NAMES[id];
+    b.appendChild(ic); b.appendChild(lab);
+    b.onclick = function () {
+      pick.sel = id;
+      refreshTargets();
+      if (id === 'photo') openPicker(); // 画像アップロード: open the file chooser every time it is pressed
+    };
+    tgList.appendChild(b);
+  });
+  // v12: background buttons under the preview. Normal targets share state.bg (4 choices); the photo has its own
+  // state.photoBg (3 choices). The choice previews at once and is applied with 決定.
+  var tgBgs = $('tgBgs');
+  function bgChoices(id) { return id === 'photo' ? { list: C.PHOTO_BGS, names: C.PHOTO_BG_NAMES, key: 'photoBg' } : { list: C.BGS, names: C.BG_NAMES, key: 'bg' }; }
+  function buildBgButtons() {
+    var ch = bgChoices(pick.sel), kind = pick.sel === 'photo' ? 'photo' : 'tree';
+    if (tgBgs.dataset.kind === kind) return;
+    tgBgs.dataset.kind = kind;
+    Array.prototype.slice.call(tgBgs.querySelectorAll('.bgBtn')).forEach(function (b) { tgBgs.removeChild(b); });
+    ch.list.forEach(function (id) {
+      var b = document.createElement('button');
+      b.className = 'bgBtn'; b.type = 'button'; b.dataset.bg = id; b.textContent = ch.names[id];
+      b.onclick = function () { pick[ch.key] = id; refreshTargets(); blip(760, 0.06, 'triangle', 0.04); };
+      tgBgs.appendChild(b);
+    });
+  }
+  function targetReady(id) { return C.TARGETS.indexOf(id) >= 0 && (id !== 'photo' || !!photo); }
+  function refreshTargets() {
+    Array.prototype.forEach.call(tgList.children, function (b) { b.classList.toggle('on', b.dataset.target === pick.sel); });
+    $('tgName').textContent = C.TARGET_NAMES[pick.sel] || '';
+    buildBgButtons();
+    var ch = bgChoices(pick.sel);
+    Array.prototype.forEach.call(tgBgs.querySelectorAll('.bgBtn'), function (b) { b.classList.toggle('on', b.dataset.bg === pick[ch.key]); });
+    $('tgPvMsg').textContent = pick.sel === 'photo' && !photo ? '写真をえらんでね' : '';
+    $('tgGo').disabled = !targetReady(pick.sel);
+  }
+  function drawTargetPreview(t) {
+    var k = tgPv.width / W, view = C.viewOf(state, pick.sel), isPh = view.scene === 'photo';
+    view.bg = pick.bg; view.photoBg = pick.photoBg; // v12: the background being chosen
+    tgCtx.setTransform(k, 0, 0, k, 0, 0);
+    C.drawScene(tgCtx, view, { t: t, flakes: flakes, photo: isPh ? photo : null, hideDeco: isPh && !photo });
+  }
+  function showTargets() {
+    if (ui.drag || ui.drawing) endPointer({});
+    pick.sel = C.targetOf(state); pick.open = true;
+    pick.bg = state.bg; pick.photoBg = C.photoBgOf(state); // v12: open with the saved backgrounds
+    $('targets').classList.remove('gone');
+    refreshTargets();
+  }
+  function hideTargets() { pick.open = false; $('targets').classList.add('gone'); }
+  $('tgGo').onclick = function () {
+    if (!targetReady(pick.sel)) return;
+    var id = pick.sel, same = id === C.targetOf(state);
+    // v12: apply the chosen background (shared by normal targets / the photo's own), then the target
+    if (id === 'photo') { if (pick.photoBg !== C.photoBgOf(state)) { state.photoBg = pick.photoBg; changed(); } }
+    else if (pick.bg !== state.bg) { state.bg = pick.bg; changed(); }
+    if (!same) switchTarget(id);
+    hideTargets(); refreshUI();
+    blip(990, 0.12, 'sine', 0.06);
+    if (!same) toast(C.TARGET_NAMES[id] + 'をかざろう');
+  };
+
+  /* ---------- export / save / share ---------- */
+  var lastExport = null; // { blob, url }
+  function makeCanvas(w, h) { var c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+  function exportBlob(cb) {
+    if (state.scene === 'photo' && !photo) { toast('写真をえらんでね'); return; } // v4
+    var c = C.renderExport(state, makeCanvas, photo);
+    c.toBlob(function (blob) {
+      if (!blob) { toast('画像の作成に失敗しました'); return; }
+      if (lastExport) URL.revokeObjectURL(lastExport.url);
+      lastExport = { blob: blob, url: URL.createObjectURL(blob), w: c.width, h: c.height };
+      cb(lastExport);
+    }, 'image/png');
+  }
+  function fileName() {
+    var d = new Date(), z = function (n) { return (n < 10 ? '0' : '') + n; };
+    return 'my-xmas-tree-' + d.getFullYear() + z(d.getMonth() + 1) + z(d.getDate()) + '-' + z(d.getHours()) + z(d.getMinutes()) + '.png';
+  }
+  function download(ex) {
+    var link = document.createElement('a');
+    link.download = fileName();
+    link.href = ex.url;
+    link.style.display = 'none';
+    document.body.appendChild(link); link.click();
+    setTimeout(function () { document.body.removeChild(link); }, 100);
+  }
+  function showPreview(ex, msg) {
+    $('previewImg').src = ex.url;
+    $('previewInfo').textContent = msg + '（' + ex.w + '×' + ex.h + ' PNG）';
+    $('previewModal').classList.add('show');
+  }
+  // v10: one 「画像にする」 button = the former 共有 (Web Share with the PNG file; otherwise download + preview)
+  var exportCount = 0;
+  function doShare() {
+    exportCount++;
+    exportBlob(function (ex) {
+      var file = null;
+      try { file = new File([ex.blob], fileName(), { type: 'image/png' }); } catch (e) { file = null; }
+      if (C.chooseShareMethod(navigator, file) === 'share') {
+        navigator.share({ files: [file], title: 'マイ・クリスマスツリー', text: 'わたしのクリスマスツリーを飾りました' })
+          .then(function () { toast('共有しました'); })
+          .catch(function (err) {
+            if (err && err.name === 'AbortError') return;
+            download(ex); showPreview(ex, '共有できなかったので画像を保存しました');
+          });
+      } else {
+        download(ex); showPreview(ex, 'この環境では共有できないため画像を保存しました');
+      }
+    });
+  }
+  $('btnExport').onclick = doShare;
+  $('pvSave').onclick = function () { if (lastExport) download(lastExport); };
+  $('pvClose').onclick = function () { $('previewModal').classList.remove('show'); };
+
+  /* ---------- title screen (v3) ---------- */
+  // Pop title overlay. Decorations are pure CSS animations; the 「はじめる」 tap is also the user
+  // gesture that unlocks audio, so with BGM ON the music starts as the title closes.
+  function buildTitle() {
+    var i, el, logo = $('tLogo'), fx = $('tFx'), lights = $('tLights');
+    var COLS = ['#ff4d6d', '#ffc233', '#3ddc84', '#4fc3ff', '#ff7ad9', '#ff8a3d', '#b98cff'];
+    var lines = [['マイ・', 60], ['クリスマス', 92], ['ツリー', 104]], n = 0;
+    lines.forEach(function (ln) {
+      var row = document.createElement('span'); row.className = 'ln';
+      Array.prototype.forEach.call(ln[0], function (chr) {
+        var c = document.createElement('span'); c.className = 'ch'; c.textContent = chr;
+        c.style.setProperty('--c', COLS[n % COLS.length]);
+        c.style.setProperty('--fs', 'calc(var(--u)*' + ln[1] + ')');
+        c.style.setProperty('--r', ((n % 2 ? 1 : -1) * (3 + (n * 7) % 5)) + 'deg');
+        c.style.setProperty('--dl', (n * 0.09).toFixed(2) + 's');
+        row.appendChild(c); n++;
+      });
+      logo.appendChild(row);
+    });
+    var BC = ['#ff3d3d', '#ffd23f', '#3ddc84', '#4aa8ff', '#ff7ad9'];
+    for (i = 0; i < 11; i++) { // bulbs hanging on the sagging wire (ellipse bottom: y = top + h*sqrt(1-x^2))
+      var u = (i + 0.5) / 11, xr = (u * 1.0 - 0.5) / 0.6; // wire is 120% wide, centred
+      var y = -150 + 220 * Math.sqrt(Math.max(0, 1 - xr * xr)) + 1;
+      el = document.createElement('i'); el.className = 'tbulb';
+      el.style.left = (u * 100) + '%'; el.style.top = 'calc(var(--u)*' + y.toFixed(1) + ')';
+      el.style.setProperty('--c', BC[i % BC.length]);
+      el.style.animationDelay = (i % 3 * 0.53).toFixed(2) + 's';
+      lights.appendChild(el);
+    }
+    var ORN = [[9, 150, 'ball', 46, '#ff4d6d', '#9b0f2a'], [24, 250, 'star', 50], [77, 230, 'ball', 40, '#4fc3ff', '#0b4f8a'],
+      [91, 130, 'ball', 50, '#ffc233', '#a86a00'], [62, 105, 'ball', 30, '#3ddc84', '#0d6b38'], [40, 95, 'ball', 28, '#ff7ad9', '#8a1f72']];
+    ORN.forEach(function (o, k) {
+      el = document.createElement('div'); el.className = 'tfx torn';
+      el.style.left = o[0] + '%'; el.style.height = 'calc(var(--u)*' + o[1] + ')';
+      el.style.animationDelay = (-k * 0.7).toFixed(2) + 's'; el.style.animationDuration = (2.2 + (k % 3) * 0.4) + 's';
+      var b = document.createElement('i'); b.className = o[2];
+      b.style.setProperty('--s', 'calc(var(--u)*' + o[3] + ')');
+      if (o[4]) { b.style.setProperty('--c', o[4]); b.style.setProperty('--d', o[5]); }
+      el.appendChild(b); fx.appendChild(el);
+    });
+    for (i = 0; i < 46; i++) {
+      el = document.createElement('i'); el.className = 'tfx tsnow';
+      var r = 2 + Math.random() * 5;
+      el.style.left = (Math.random() * 100) + '%';
+      el.style.width = el.style.height = 'calc(var(--u)*' + r.toFixed(1) + ')';
+      el.style.opacity = (0.5 + Math.random() * 0.5).toFixed(2);
+      el.style.animationDuration = (6 + Math.random() * 7).toFixed(1) + 's';
+      el.style.animationDelay = (-Math.random() * 12).toFixed(1) + 's';
+      fx.appendChild(el);
+    }
+    var SP = [[12, 33], [86, 30], [8, 62], [90, 58], [20, 80], [80, 84], [50, 22], [30, 50], [70, 46]];
+    SP.forEach(function (p, k) {
+      el = document.createElement('i'); el.className = 'tfx tspark';
+      el.style.left = p[0] + '%'; el.style.top = p[1] + '%';
+      el.style.setProperty('--s', 'calc(var(--u)*' + (16 + (k * 5) % 14) + ')');
+      el.style.animationDelay = (k * 0.37).toFixed(2) + 's';
+      fx.appendChild(el);
+    });
+  }
+  var titleClosing = false;
+  function closeTitle() {
+    if (!titleOpen || titleClosing) return;
+    titleClosing = true;
+    unlockAudio(); // same gesture as v2's "first tap"; v10: BGM always starts here (no ♪ switch)
+    chime();
+    showTargets(); // v8: title -> target screen (revealed under the fading title)
+    var t = $('title');
+    t.classList.add('closing');
+    setTimeout(function () { t.classList.add('gone'); titleOpen = false; titleClosing = false; computeView(); }, 460);
+  }
+  buildTitle();
+  $('tStart').addEventListener('click', closeTitle);
+
+  /* ---------- boot ---------- */
+  window.addEventListener('resize', layout);
+  layout();
+  refreshUI();
+  requestAnimationFrame(frame);
+  window.__app = { state: function () { return state; }, ui: ui, core: C, refreshUI: refreshUI,
+    toClient: toClient, view: function () { return computeView(); }, history: function () { return ui.history.slice(); },
+    exportCount: function () { return exportCount; },
+    titleOpen: function () { return titleOpen; },
+    targetsOpen: function () { return pick.open; }, targetSel: function () { return pick.sel; },
+    exportDataURL: function () { return C.renderExport(state, makeCanvas, photo).toDataURL('image/png'); },
+    photoInfo: function () { return photo ? { w: photo.w, h: photo.h, srcW: photo.srcW, srcH: photo.srcH, sig: photo.sig, alpha: photo.alpha } : null; },
+    bgmInfo: function () {
+      return { ctx: actx ? actx.state : 'none', time: actx ? actx.currentTime : 0, playing: !!bgm.master, timer: !!bgm.timer,
+        scheduled: bgm.scheduled, nextBeat: bgm.nextBeat, unlocked: bgm.unlocked, level: bgmLevel() };
+    } };
+})();
+</script>
+</body>
+</html>
