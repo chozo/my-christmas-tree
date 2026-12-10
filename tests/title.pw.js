@@ -7,7 +7,7 @@
 'use strict';
 const path = require('path');
 const fs = require('fs');
-const { chromium } = require(path.join(__dirname, '..', '..', 'tools', 'node_modules', 'playwright'));
+const { chromium } = require(require('./pw-resolve.js'));
 const FORBIDDEN = require('./title-forbidden.js');
 
 const ROOT = path.join(__dirname, '..');
@@ -24,6 +24,7 @@ function check(name, cond, extra) {
 (async () => {
   const browser = await chromium.launch();
   const context = await browser.newContext({ viewport: { width: 405, height: 720 }, deviceScaleFactor: 2, hasTouch: true });
+  await context.addInitScript(() => { Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true }); }); // v14: as a browser without the save dialog (iPhone / Android / Safari / headless)
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(String(e)));

@@ -4,6 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>マイ・クリスマスツリー</title>
+<meta name="description" content="チャームとイルミネーションで自分だけのクリスマスツリーを飾ろう。光がまたたくアニメGIFで保存できます。">
+<link rel="icon" href="./favicon.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="マイ・クリスマスツリー">
+<meta property="og:title" content="マイ・クリスマスツリー">
+<meta property="og:description" content="チャームとイルミネーションで自分だけのクリスマスツリーを飾ろう。光がまたたくアニメGIFで保存できます。">
+<meta property="og:url" content="https://game.chozo.net/my-christmas-tree/">
+<meta property="og:image" content="https://game.chozo.net/my-christmas-tree/ogp.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="ピンクの水玉の台紙に「マイ・クリスマスツリー」の文字と、チャームと電飾で飾られたツリー">
+<meta property="og:locale" content="ja_JP">
+<meta name="twitter:card" content="summary_large_image">
 <style>
   :root { --u: 1px; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -22,7 +35,14 @@
     height: max(36px, calc(var(--u)*46)); padding: 0 max(8px, calc(var(--u)*10)); border-radius: max(10px, calc(var(--u)*12));
     background: rgba(5,8,20,.35); font-size: max(16px, calc(var(--u)*20)); font-weight: 800; white-space: nowrap;
     text-shadow: 0 1px 3px rgba(0,0,0,.8); }
-  #btnBack:active, .tab:active, .act:active, .tile:active, .lsw:active { transform: scale(.96); }
+  /* v15: BGM ON/OFF (user request) — small button top-right, mirrors 「‹ もどる」 */
+  #btnBgm { position: absolute; right: max(4px, calc(var(--u)*6)); top: max(4px, calc(var(--u)*6)); z-index: 3;
+    height: max(36px, calc(var(--u)*46)); padding: 0 max(8px, calc(var(--u)*10)); border-radius: max(10px, calc(var(--u)*12));
+    background: rgba(5,8,20,.35); font-size: max(16px, calc(var(--u)*20)); font-weight: 800; white-space: nowrap;
+    text-shadow: 0 1px 3px rgba(0,0,0,.8); }
+  #btnBgm.off { color: rgba(255,255,255,.6); }
+  #btnBgm:focus:not(:focus-visible) { outline: none; }
+  #btnBgm:active, #btnBack:active, .tab:active, .act:active, .tile:active, .lsw:active { transform: scale(.96); }
   #panel { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(8,12,28,.92); z-index: 2;
     border-top: 1px solid rgba(255,255,255,.14); backdrop-filter: blur(10px);
     padding: max(6px, calc(var(--u)*8)) 0 max(8px, calc(var(--u)*10)); }
@@ -31,6 +51,8 @@
     font-size: max(18px, calc(var(--u)*24)); background: rgba(255,255,255,.1); font-weight: 800; white-space: nowrap;
     border: 2px solid rgba(255,255,255,.12); }
   .tab.on { background: linear-gradient(#2fa25a, #1c7a40); border-color: #6be39a; }
+  /* v14: 3 tabs (写真の対象) are as wide as their names, so 「イルミネーション」 fits; fitTabs() shrinks the text only if still too long */
+  .tabs.three .tab { flex: 1 1 auto; padding: 0 max(4px, calc(var(--u)*6)); }
   /* v11: each tab's box is as tall as its content (no fixed height), so the scene gets the rest of the screen */
   .modebox { padding-bottom: max(4px, calc(var(--u)*6)); }
   .row { display: flex; gap: max(8px, calc(var(--u)*10)); align-items: center; padding: max(4px, calc(var(--u)*5)) max(6px, calc(var(--u)*8)); }
@@ -76,6 +98,7 @@
   #btnLit.on { background: radial-gradient(circle at 50% 40%, #fff2b8, #ffcf4a 55%, #e79d16); color: #3a2400; border-color: #fff3c4;
     box-shadow: 0 0 18px rgba(255,207,74,.75); }
   #btnExport { background: linear-gradient(#e94b5a, #b8202f); border-color: rgba(255,255,255,.35); }
+  #btnExport.busy:disabled { opacity: .85; font-variant-numeric: tabular-nums; } /* v14: 作成中 NN% */
   #toast { position: absolute; left: 50%; bottom: 30%; transform: translateX(-50%); background: rgba(0,0,0,.8);
     padding: max(10px, calc(var(--u)*12)) max(16px, calc(var(--u)*20)); border-radius: max(999px, calc(var(--u)*999)); font-size: max(16px, calc(var(--u)*21.4));
     opacity: 0; transition: opacity .25s; pointer-events: none; white-space: nowrap; max-width: 96%; overflow: hidden; text-overflow: ellipsis; }
@@ -221,10 +244,11 @@
   <canvas id="cv"></canvas>
   <button id="btnBack" type="button" aria-label="対象選択にもどる">‹ もどる</button>
   <button id="btnDelCharm" type="button">削除</button>
+  <button id="btnBgm" type="button" aria-label="BGM" aria-pressed="true">♪ ON</button>
   <div id="panel">
     <div class="tabs">
-      <button class="tab" data-mode="charm">かざる</button>
-      <button class="tab" data-mode="wire">でんきせん</button>
+      <button class="tab" data-mode="charm">チャーム</button>
+      <button class="tab" data-mode="wire">イルミネーション</button>
       <button class="tab" data-mode="photo" id="tabPhoto">写真を動かす</button>
     </div>
     <div class="modebox" id="box-charm">
@@ -269,7 +293,7 @@
     <img id="previewImg" alt="書き出したツリー">
     <div id="previewInfo"></div>
     <div class="row" style="width:100%">
-      <button class="btn grow gold" id="pvSave">もう一度保存</button>
+      <button class="btn grow gold" id="pvSave" style="display:none">共有・保存</button>
       <button class="btn grow" id="pvClose">閉じる</button>
     </div>
   </div>
@@ -551,7 +575,8 @@ var TreeCore = (function () {
   function defaultState() {
     // v10: no snow / blink / bgm fields any more (snow follows the background, v13: lit bulbs always twinkle, BGM is always on)
     return { v: 2, tree: 'classic', bg: 'night', lit: true, charms: [], wires: [], nextId: 1,
-      scene: 'tree', decos: {}, photo: defaultPhotoAdj(), photoSig: '', photoBg: PHOTO_BACKDROP };
+      scene: 'tree', decos: {}, photo: defaultPhotoAdj(), photoSig: '', photoBg: PHOTO_BACKDROP,
+      music: true }; // v15: BGM ON/OFF is back (user request); old `bgm` fields stay ignored
   }
   function targetOf(s) {
     if (s && s.scene === 'photo') return 'photo';
@@ -595,7 +620,8 @@ var TreeCore = (function () {
     if (DRAWN.indexOf(o.tree) >= 0) s.tree = o.tree; // v8: + snowman / reindeer / bonsai
     if (BGS.indexOf(o.bg) >= 0) s.bg = o.bg;
     if (typeof o.lit === 'boolean') s.lit = o.lit; // v10: an old blink mode just means "lit" (v13: lit = the twinkle wave)
-    // v10: saved snow / blink / bgm settings are ignored (snow = background, no blink setting, BGM always on)
+    // v10: saved snow / blink / bgm settings are ignored (snow = background, no blink setting)
+    if (o.music === false) s.music = false; // v15: the new BGM switch (default ON)
     if (SCENES.indexOf(o.scene) >= 0) s.scene = o.scene; // v4 (older saves: tree)
     if (PHOTO_BGS.indexOf(o.photoBg) >= 0) s.photoBg = o.photoBg; // v6 (older saves: snowscape; v7: 'room' too)
     var ids = { max: 0 };
@@ -646,7 +672,7 @@ var TreeCore = (function () {
       if (t !== cur && d && (d.charms.length || d.wires.length)) decos[t] = { charms: serCharms(d.charms), wires: serWires(d.wires) };
     });
     return JSON.stringify({
-      v: 2, tree: s.tree, bg: s.bg, lit: s.lit,
+      v: 2, tree: s.tree, bg: s.bg, lit: s.lit, music: s.music !== false,
       charms: serCharms(s.charms),
       wires: serWires(s.wires),
       scene: s.scene === 'photo' ? 'photo' : 'tree',
@@ -1409,9 +1435,11 @@ var TreeCore = (function () {
     ctx.lineTo(L.x, L.y);
   }
 
-  function drawBulbs(ctx, wire, state, t, exportFrame) {
+  function drawBulbs(ctx, wire, state, t, exportFrame, gifLoop) {
     var bulbs = placeBulbs(wire.points);
-    var shift = (wire.color === 'colorful' && state.lit && !exportFrame) ? Math.floor(t * 1.2) : 0;
+    // v14: in the GIF the colorful shift runs once around the colours per GIF loop (1.25 steps/s instead of 1.2)
+    var shift = (wire.color === 'colorful' && state.lit && !exportFrame) ?
+      Math.floor(gifLoop ? t * COLORFUL.length / GIF_LOOP + 1e-6 : t * 1.2) : 0;
     for (var j = 0; j < bulbs.length; j++) {
       var b = bulbs[j], hex = bulbColor(wire.color, b.i, shift);
       if (state.lit) {
@@ -1583,7 +1611,7 @@ var TreeCore = (function () {
     drawPhotoImage(ctx, img, pw, ph, adj, bg);
   }
 
-  // o: { t, exportFrame, watermark, selectedId, flakes, drawing, staticLayer, hideDeco, photo }
+  // o: { t, exportFrame, gifLoop (v14), watermark, selectedId, flakes, drawing, staticLayer, hideDeco, photo }
   // v9: no snow falls indoors. v10: there is no 雪 switch any more — snow simply follows the background:
   // outdoor (夜空 / 雪景色 / 夕暮れ, and the 3 photo backgrounds) = snowing, 暖かい室内 = no snow.
   function isIndoor(state) { return state.scene !== 'photo' && state.bg === 'room'; }
@@ -1615,7 +1643,7 @@ var TreeCore = (function () {
     ctx.restore();
     for (i = 0; i < state.charms.length; i++) drawCharm(ctx, state.charms[i], state.lit);
     ctx.save();
-    for (i = 0; i < wires.length; i++) drawBulbs(ctx, wires[i], state, t, o.exportFrame);
+    for (i = 0; i < wires.length; i++) drawBulbs(ctx, wires[i], state, t, o.exportFrame, o.gifLoop);
     ctx.restore();
     if (snowFalls(state)) { // v5: snow falls in photo mode too; v9: never indoors; v10: always outdoors
       var fl = o.flakes || staticFlakes(120);
@@ -1651,6 +1679,213 @@ var TreeCore = (function () {
       photo: state.scene === 'photo' && photo && photo.img ? photo : null });
     return c;
   }
+
+  /* ---- v14 animated GIF export (SPEC_v14_GIF.md) ----
+     「画像にする」 makes a looping animated GIF (1080x1920) when something on the picture moves: the lit wires
+     twinkle (v13 wave) and/or snow falls (outdoor backgrounds). Otherwise the PNG of v1–v13 is kept.
+     Loop = GIF_LOOP seconds = 2 twinkle periods; every moving thing is periodic in GIF_LOOP so the loop has no seam.
+     Pure code (no DOM): palette (median cut), ordered dither, frame deltas, LZW, GIF89a bytes. */
+  var GIF_LOOP = 2 * LIGHT_PERIOD, GIF_FRAMES = 48, GIF_DELAY_CS = 5, GIF_FLAKES = 120, GIF_FADE = 0.18;
+  function exportAnimates(state) {
+    if (snowFalls(state)) return true;
+    if (!state.lit) return false;
+    for (var i = 0; i < state.wires.length; i++) if (placeBulbs(state.wires[i].points).length) return true;
+    return false;
+  }
+  function gifFrameTime(k) { return k * GIF_LOOP / GIF_FRAMES; }
+  // Looping snow: each flake lives one loop (phase-shifted), falls at the live-snow speed, fades in and out,
+  // and sways with the loop period — so frame GIF_FRAMES equals frame 0.
+  var gifFlakeSeeds = null;
+  function gifFlakes(t) {
+    var i, out = [];
+    if (!gifFlakeSeeds) {
+      var r = rng(1214); gifFlakeSeeds = [];
+      for (i = 0; i < GIF_FLAKES; i++) {
+        var rad = 0.8 + r() * 2.6, fall = (18 + r() * 40) * (0.5 + rad / 3.4) * GIF_LOOP;
+        gifFlakeSeeds.push({ x: r() * W, y: -fall + r() * (H + fall + 4), r: rad, a: 0.45 + r() * 0.5, fall: fall,
+          ph: r(), sw: r() * Math.PI * 2, amp: 4 + r() * 6 });
+      }
+    }
+    for (i = 0; i < gifFlakeSeeds.length; i++) {
+      var f = gifFlakeSeeds[i], u = ((t || 0) / GIF_LOOP + f.ph) % 1;
+      if (u < 0) u += 1;
+      var e = Math.min(1, u / GIF_FADE, (1 - u) / GIF_FADE);
+      e = e * e * (3 - 2 * e);
+      var x = f.x + f.amp * Math.sin(2 * Math.PI * (t || 0) / GIF_LOOP + f.sw);
+      out.push({ x: ((x % W) + W) % W, y: f.y + f.fall * u, r: f.r, a: f.a * e });
+    }
+    return out;
+  }
+  // One GIF frame at time t into a 1080x1920 canvas: the live look (twinkle wave, colorful shift, falling snow)
+  // with the watermark; no selection ring.
+  function renderGifFrame(state, canvas, photo, t) {
+    canvas.width = EXPORT_W; canvas.height = EXPORT_H;
+    var ctx = canvas.getContext('2d');
+    ctx.setTransform(EXPORT_W / W, 0, 0, EXPORT_H / H, 0, 0);
+    drawScene(ctx, state, { t: t, gifLoop: true, flakes: gifFlakes(t), watermark: true,
+      photo: state.scene === 'photo' && photo && photo.img ? photo : null });
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    return canvas;
+  }
+
+  // Palette: median cut over a 5-bit histogram of sample frames (RGBA arrays). Index 0 = transparent (for deltas);
+  // colours in 1..255. Returns Uint8Array(768).
+  function buildGifPalette(samples, step) {
+    var hist = new Uint32Array(32768), s, i, p;
+    step = step || 3;
+    for (s = 0; s < samples.length; s++) {
+      var d = samples[s];
+      for (p = 0; p < d.length; p += 4 * step) hist[((d[p] >> 3) << 10) | ((d[p + 1] >> 3) << 5) | (d[p + 2] >> 3)]++;
+    }
+    var bins = [];
+    for (i = 0; i < 32768; i++) if (hist[i]) bins.push(i);
+    function box(list) {
+      var lo = [31, 31, 31], hi = [0, 0, 0], n = 0;
+      for (var j = 0; j < list.length; j++) {
+        var b = list[j], c = [b >> 10, (b >> 5) & 31, b & 31];
+        for (var k = 0; k < 3; k++) { if (c[k] < lo[k]) lo[k] = c[k]; if (c[k] > hi[k]) hi[k] = c[k]; }
+        n += hist[b];
+      }
+      var ax = 0, rg = -1;
+      for (k = 0; k < 3; k++) if (hi[k] - lo[k] > rg) { rg = hi[k] - lo[k]; ax = k; }
+      return { list: list, n: n, ax: ax, rg: rg };
+    }
+    var boxes = bins.length ? [box(bins)] : [];
+    while (boxes.length < 255) {
+      var best = -1, bs = 0;
+      for (i = 0; i < boxes.length; i++) {
+        var sc = boxes[i].rg > 0 ? boxes[i].n * (boxes[i].rg + 1) : 0;
+        if (sc > bs) { bs = sc; best = i; }
+      }
+      if (best < 0) break;
+      var bx = boxes[best], sh = [10, 5, 0][bx.ax];
+      var sorted = bx.list.slice().sort(function (a, b) { return ((a >> sh) & 31) - ((b >> sh) & 31); });
+      var half = bx.n / 2, acc = 0, cut = 1;
+      for (i = 0; i < sorted.length - 1; i++) { acc += hist[sorted[i]]; if (acc >= half) { cut = i + 1; break; } cut = i + 1; }
+      boxes.splice(best, 1, box(sorted.slice(0, cut)), box(sorted.slice(cut)));
+    }
+    var pal = new Uint8Array(768);
+    for (i = 0; i < boxes.length; i++) {
+      var r = 0, g = 0, b2 = 0, n = 0, L = boxes[i].list;
+      for (var j = 0; j < L.length; j++) {
+        var w = hist[L[j]]; n += w;
+        r += ((L[j] >> 10) * 8 + 4) * w; g += (((L[j] >> 5) & 31) * 8 + 4) * w; b2 += ((L[j] & 31) * 8 + 4) * w;
+      }
+      pal[(i + 1) * 3] = Math.round(r / n); pal[(i + 1) * 3 + 1] = Math.round(g / n); pal[(i + 1) * 3 + 2] = Math.round(b2 / n);
+    }
+    pal.count = boxes.length + 1; // used entries incl. index 0
+    return pal;
+  }
+  // Nearest palette colour (indices 1..count-1), cached on a 6-bit-per-channel key.
+  function gifMapper(pal) {
+    var cache = new Int16Array(262144).fill(-1), count = pal.count || 256;
+    return function (r, g, b) {
+      var key = ((r >> 2) << 12) | ((g >> 2) << 6) | (b >> 2), v = cache[key];
+      if (v >= 0) return v;
+      var cr = (r & ~3) + 2, cg = (g & ~3) + 2, cb = (b & ~3) + 2, best = 1, bd = 1e9;
+      for (var i = 1; i < count; i++) {
+        var dr = pal[i * 3] - cr, dg = pal[i * 3 + 1] - cg, db = pal[i * 3 + 2] - cb;
+        var d = dr * dr * 3 + dg * dg * 4 + db * db * 2;
+        if (d < bd) { bd = d; best = i; }
+      }
+      cache[key] = best; return best;
+    };
+  }
+  // Fixed 4x4 ordered dither (same pattern every frame, so still parts stay still and the deltas stay small).
+  var BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5], GIF_DITHER = 6;
+  function gifQuantize(rgba, w, h, map, out) {
+    out = out || new Uint8Array(w * h);
+    var off = new Int8Array(16), i, x, y, p = 0, q = 0;
+    for (i = 0; i < 16; i++) off[i] = Math.round((BAYER4[i] / 15 - 0.5) * GIF_DITHER);
+    for (y = 0; y < h; y++) {
+      var row = (y & 3) << 2;
+      for (x = 0; x < w; x++, p += 4, q++) {
+        var o = off[row | (x & 3)], r = rgba[p] + o, g = rgba[p + 1] + o, b = rgba[p + 2] + o;
+        out[q] = map(r < 0 ? 0 : r > 255 ? 255 : r, g < 0 ? 0 : g > 255 ? 255 : g, b < 0 ? 0 : b > 255 ? 255 : b);
+      }
+    }
+    return out;
+  }
+
+  // Growable byte sink; .chunks() gives Uint8Arrays (for a Blob, or concatenated in tests).
+  function ByteSink() { this.list = []; this.buf = new Uint8Array(65536); this.n = 0; }
+  ByteSink.prototype.byte = function (v) {
+    if (this.n === this.buf.length) { this.list.push(this.buf); this.buf = new Uint8Array(65536); this.n = 0; }
+    this.buf[this.n++] = v;
+  };
+  ByteSink.prototype.word = function (v) { this.byte(v & 255); this.byte((v >> 8) & 255); };
+  ByteSink.prototype.str = function (s) { for (var i = 0; i < s.length; i++) this.byte(s.charCodeAt(i)); };
+  ByteSink.prototype.chunks = function () { return this.list.concat([this.buf.subarray(0, this.n)]); };
+
+  // GIF LZW (variable code size up to 12 bits, clear when the table is full), data sub-blocks of <= 255 bytes.
+  function gifLzw(sink, idx, n, minCode) {
+    var clear = 1 << minCode, eoi = clear + 1, next = eoi + 1, size = minCode + 1, maxc = (1 << size) - 1;
+    var HS = 5003, htab = new Int32Array(HS).fill(-1), ctab = new Int32Array(HS);
+    var acc = 0, bits = 0, blk = new Uint8Array(255), bl = 0;
+    function put(code) {
+      acc |= code << bits; bits += size;
+      while (bits >= 8) {
+        blk[bl++] = acc & 255; acc >>>= 8; bits -= 8;
+        if (bl === 255) { sink.byte(255); for (var j = 0; j < 255; j++) sink.byte(blk[j]); bl = 0; }
+      }
+      if (next > maxc && size < 12) { size++; maxc = size === 12 ? 4096 : (1 << size) - 1; }
+    }
+    sink.byte(minCode);
+    put(clear);
+    var ent = idx[0];
+    for (var i = 1; i < n; i++) {
+      var c = idx[i], fc = (c << 12) + ent, h = (c << 4) ^ ent;
+      if (htab[h] === fc) { ent = ctab[h]; continue; }
+      if (htab[h] >= 0) {
+        var disp = h === 0 ? 1 : HS - h, found = false;
+        do { h -= disp; if (h < 0) h += HS; if (htab[h] === fc) { found = true; break; } } while (htab[h] >= 0);
+        if (found) { ent = ctab[h]; continue; }
+      }
+      put(ent);
+      if (next < 4096) { ctab[h] = next++; htab[h] = fc; }
+      else { htab.fill(-1); next = eoi + 1; put(clear); size = minCode + 1; maxc = (1 << size) - 1; }
+      ent = c;
+    }
+    put(ent); put(eoi);
+    if (bits > 0) { blk[bl++] = acc & 255; if (bl === 255) { sink.byte(255); for (var k = 0; k < 255; k++) sink.byte(blk[k]); bl = 0; } }
+    if (bl) { sink.byte(bl); for (var m = 0; m < bl; m++) sink.byte(blk[m]); }
+    sink.byte(0);
+  }
+
+  // Frame-by-frame GIF writer: addFrame(rgba) quantizes, keeps only the pixels that changed since the previous
+  // frame (others = transparent index 0, cropped to the changed box), and LZW-encodes. finish() -> chunks.
+  function GifWriter(w, h, pal, delayCs) {
+    this.w = w; this.h = h; this.pal = pal; this.delay = delayCs == null ? GIF_DELAY_CS : delayCs;
+    this.map = gifMapper(pal); this.sink = new ByteSink(); this.prev = null; this.cur = new Uint8Array(w * h);
+    this.frames = 0;
+    var s = this.sink;
+    s.str('GIF89a'); s.word(w); s.word(h); s.byte(0xF7); s.byte(0); s.byte(0);
+    for (var i = 0; i < 768; i++) s.byte(pal[i]);
+    s.byte(0x21); s.byte(0xFF); s.byte(11); s.str('NETSCAPE2.0'); s.byte(3); s.byte(1); s.word(0); s.byte(0); // loop forever
+  }
+  GifWriter.prototype.addFrame = function (rgba) {
+    var w = this.w, h = this.h, cur = gifQuantize(rgba, w, h, this.map, this.cur), prev = this.prev, s = this.sink;
+    var x0 = 0, y0 = 0, x1 = w - 1, y1 = h - 1, sub, x, y;
+    if (prev) {
+      x0 = w; y0 = h; x1 = -1; y1 = -1;
+      for (y = 0; y < h; y++) {
+        var o = y * w;
+        for (x = 0; x < w; x++) if (cur[o + x] !== prev[o + x]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; y1 = y; }
+      }
+      if (x1 < 0) { x0 = 0; y0 = 0; x1 = 0; y1 = 0; } // nothing changed: one transparent pixel
+      var fw = x1 - x0 + 1, fh = y1 - y0 + 1, q = 0;
+      sub = new Uint8Array(fw * fh);
+      for (y = y0; y <= y1; y++) for (x = x0; x <= x1; x++, q++) { var k = y * w + x; sub[q] = cur[k] === prev[k] ? 0 : cur[k]; }
+    } else sub = cur;
+    s.byte(0x21); s.byte(0xF9); s.byte(4); s.byte((1 << 2) | (prev ? 1 : 0)); s.word(this.delay); s.byte(0); s.byte(0);
+    s.byte(0x2C); s.word(x0); s.word(y0); s.word(x1 - x0 + 1); s.word(y1 - y0 + 1); s.byte(0);
+    gifLzw(s, sub, sub.length, 8);
+    // keep the quantized frame for the next delta (swap buffers)
+    if (!prev) { this.prev = cur; this.cur = new Uint8Array(w * h); }
+    else { this.prev = cur; this.cur = prev; }
+    this.frames++;
+  };
+  GifWriter.prototype.finish = function () { this.sink.byte(0x3B); return this.sink.chunks(); };
 
   /* ---- BGM ---- (v2) 「ジングルベル」コーラス (public domain). Everything is synthesized here; no audio files.
      Pure data + a scheduler that works on any BaseAudioContext (AudioContext / OfflineAudioContext). */
@@ -1872,7 +2107,11 @@ var TreeCore = (function () {
     SNOWMAN: SNOWMAN, REINDEER: REINDEER, BONSAI: BONSAI, ZONES: ZONES,
     isIndoor: isIndoor, snowFalls: snowFalls,
     isOnTarget: isOnTarget, targetOf: targetOf, setTarget: setTarget, decoOf: decoOf, viewOf: viewOf,
-    drawTarget: drawTarget, drawSnowman: drawSnowman, drawReindeer: drawReindeer, drawBonsai: drawBonsai
+    drawTarget: drawTarget, drawSnowman: drawSnowman, drawReindeer: drawReindeer, drawBonsai: drawBonsai,
+    // v14 animated GIF
+    GIF_LOOP: GIF_LOOP, GIF_FRAMES: GIF_FRAMES, GIF_DELAY_CS: GIF_DELAY_CS, GIF_FLAKES: GIF_FLAKES,
+    exportAnimates: exportAnimates, gifFrameTime: gifFrameTime, gifFlakes: gifFlakes, renderGifFrame: renderGifFrame,
+    buildGifPalette: buildGifPalette, gifMapper: gifMapper, gifQuantize: gifQuantize, gifLzw: gifLzw, ByteSink: ByteSink, GifWriter: GifWriter
   };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = TreeCore;
@@ -1935,7 +2174,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = TreeCore;
     }
   }
   function bgmStart() {
-    if (!actx || bgm.master || document.visibilityState === 'hidden') return; // v10: BGM is always on
+    if (!actx || bgm.master || document.visibilityState === 'hidden' || state.music === false) return; // v15: ♪ OFF = silent
     bgm.master = C.BGM.createMaster(actx, bgm.analyser);
     bgm.sync = true;
     bgmTick();
@@ -1975,6 +2214,17 @@ if (typeof module !== 'undefined' && module.exports) module.exports = TreeCore;
       bgmStart();
     }
   });
+  // v15: 「♪ ON / ♪ OFF」 (saved with the tree, not part of 「もどす」)
+  function refreshBgmBtn() {
+    var on = state.music !== false, b = $('btnBgm');
+    b.textContent = on ? '♪ ON' : '♪ OFF'; b.classList.toggle('off', !on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
+  $('btnBgm').onclick = function () {
+    state.music = state.music === false;
+    if (state.music) unlockAudio(); else bgmStop();
+    refreshBgmBtn(); changed();
+  };
   function bgmLevel() { // RMS of what the BGM bus is outputting right now
     if (!bgm.analyser) return 0;
     var a = new Float32Array(bgm.analyser.fftSize), s = 0;
@@ -2003,6 +2253,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = TreeCore;
     computeView();
     var pv = $('tgPreview'); // v8: preview = 300x533 logical units (9:16) on the target screen
     pv.width = Math.round(300 * (w / W) * dpr); pv.height = Math.round(pv.width * 16 / 9);
+    if (typeof fitTabs === 'function') fitTabs();
   }
   function getStatic() {
     var isPhoto = state.scene === 'photo', a = state.photo;
@@ -2390,6 +2641,15 @@ if (typeof module !== 'undefined' && module.exports) module.exports = TreeCore;
   $('btnPhotoReset').onclick = function () { setAdj(C.defaultPhotoAdj(), true); };
   $('btnLit').onclick = function () { state.lit = !state.lit; if (state.lit) chime(); else blip(220, 0.12, 'sine', 0.05); changed(); refreshUI(); };
 
+  // v14: tab names must never be cut off (「イルミネーション」 is long): shrink all tab text together until every name fits
+  function fitTabs() {
+    var tabs = Array.prototype.filter.call(document.querySelectorAll('.tab'), function (b) { return b.offsetParent !== null; });
+    tabs.forEach(function (b) { b.style.fontSize = ''; });
+    if (!tabs.length) return;
+    var fs = parseFloat(getComputedStyle(tabs[0]).fontSize);
+    function over() { return tabs.some(function (b) { return b.scrollWidth > b.clientWidth + 0.5; }); }
+    while (over() && fs > 12) { fs -= 0.5; tabs.forEach(function (b) { b.style.fontSize = fs + 'px'; }); }
+  }
   function refreshUI() {
     var isPhoto = state.scene === 'photo';
     if (!isPhoto && ui.mode === 'photo') ui.mode = 'charm';
@@ -2405,6 +2665,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = TreeCore;
     $('btnUndo').disabled = !ui.history.length;
     // v12: no top bar. Target, background and the photo are all chosen on the target screen (「‹ もどる」).
     $('tabPhoto').style.display = isPhoto ? 'block' : 'none';
+    document.querySelector('.tabs').classList.toggle('three', isPhoto);
+    fitTabs();
     $('box-photo').style.display = ui.mode === 'photo' ? 'block' : 'none';
     $('photoPick').classList.toggle('show', isPhoto && !photo);
     $('zoomRange').value = String(Math.round(state.photo.z * 100));
@@ -2412,6 +2674,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = TreeCore;
     $('btnLit').textContent = state.lit ? '点灯 ON' : '点灯 OFF';
     $('btnLit').classList.toggle('on', state.lit);
     $('btnLit').setAttribute('aria-pressed', state.lit ? 'true' : 'false');
+    refreshBgmBtn();
   }
 
   /* ---------- v8 target screen (対象選択) ---------- */
@@ -2502,48 +2765,136 @@ if (typeof module !== 'undefined' && module.exports) module.exports = TreeCore;
     c.toBlob(function (blob) {
       if (!blob) { toast('画像の作成に失敗しました'); return; }
       if (lastExport) URL.revokeObjectURL(lastExport.url);
-      lastExport = { blob: blob, url: URL.createObjectURL(blob), w: c.width, h: c.height };
+      lastExport = { blob: blob, url: URL.createObjectURL(blob), w: c.width, h: c.height, type: 'image/png', ext: 'png', label: 'PNG' };
       cb(lastExport);
     }, 'image/png');
   }
-  function fileName() {
+  // v14: animated GIF (twinkling wires / falling snow), built frame by frame without blocking the page.
+  // The scene is copied first, so taps while it is being made do not change the picture.
+  var gifBusy = false;
+  function exportGif(onProgress, cb) {
+    var snap = JSON.parse(JSON.stringify(state)), N = C.GIF_FRAMES, c = makeCanvas(C.EXPORT_W, C.EXPORT_H);
+    var w = C.EXPORT_W, h = C.EXPORT_H, g = c.getContext('2d', { willReadFrequently: true }); // first getContext sets the option
+    var grab = function (k) {
+      C.renderGifFrame(snap, c, photo, C.gifFrameTime(k));
+      return g.getImageData(0, 0, w, h).data;
+    };
+    var samples = [], k = 0, steps = 4 + N, done = 0, writer = null;
+    var next = function () {
+      try {
+        if (samples.length < 4) { samples.push(grab(samples.length * N / 4)); }
+        else {
+          if (!writer) { writer = new C.GifWriter(w, h, C.buildGifPalette(samples), C.GIF_DELAY_CS); samples.length = 4; }
+          writer.addFrame(grab(k++));
+        }
+      } catch (e) { cb(null); return; }
+      done++; onProgress(done / steps);
+      if (k < N) { setTimeout(next, 0); return; }
+      var blob = new Blob(writer.finish(), { type: 'image/gif' });
+      if (lastExport) URL.revokeObjectURL(lastExport.url);
+      lastExport = { blob: blob, url: URL.createObjectURL(blob), w: w, h: h, type: 'image/gif', ext: 'gif', label: 'アニメGIF' };
+      cb(lastExport);
+    };
+    setTimeout(next, 0);
+  }
+  function fileName(ext) {
     var d = new Date(), z = function (n) { return (n < 10 ? '0' : '') + n; };
-    return 'my-xmas-tree-' + d.getFullYear() + z(d.getMonth() + 1) + z(d.getDate()) + '-' + z(d.getHours()) + z(d.getMinutes()) + '.png';
+    return 'my-xmas-tree-' + d.getFullYear() + z(d.getMonth() + 1) + z(d.getDate()) + '-' + z(d.getHours()) + z(d.getMinutes()) + '.' + (ext || 'png');
   }
   function download(ex) {
     var link = document.createElement('a');
-    link.download = fileName();
+    link.download = fileName(ex.ext);
     link.href = ex.url;
     link.style.display = 'none';
     document.body.appendChild(link); link.click();
     setTimeout(function () { document.body.removeChild(link); }, 100);
   }
-  function showPreview(ex, msg) {
+  // v14: previewSharesNext = the GIF is ready but the browser wanted a fresh tap before sharing → the one preview button
+  // becomes 「共有・保存」 (opens the share sheet, which also offers 画像を保存). No extra button (v10 rule).
+  var previewSharesNext = false;
+  function showPreview(ex, msg, shareMode) {
+    previewSharesNext = !!shareMode;
     $('previewImg').src = ex.url;
-    $('previewInfo').textContent = msg + '（' + ex.w + '×' + ex.h + ' PNG）';
+    $('previewInfo').textContent = msg + '（' + ex.w + '×' + ex.h + ' ' + ex.label + '）';
+    $('pvSave').style.display = previewSharesNext ? '' : 'none'; // 保存のあとは「閉じる」だけ。共有にもう一度タップが要るときだけ出す
     $('previewModal').classList.add('show');
+  }
+  function exportFile(ex) {
+    try { return new File([ex.blob], fileName(ex.ext), { type: ex.type }); } catch (e) { return null; }
+  }
+  function shareExport(ex, fromPreview) {
+    var file = exportFile(ex);
+    navigator.share({ files: [file], title: 'マイ・クリスマスツリー', text: 'わたしのクリスマスツリーを飾りました' })
+      .then(function () { toast('共有しました'); })
+      .catch(function (err) {
+        if (err && err.name === 'AbortError') return;
+        if (fromPreview) { previewSharesNext = false; $('pvSave').style.display = 'none'; download(ex); toast('共有できなかったので画像を保存しました'); return; }
+        // v14: making the GIF takes a few seconds, after which some browsers no longer allow share without a new tap
+        if (err && err.name === 'NotAllowedError') { showPreview(ex, 'できあがりました', true); return; }
+        download(ex); showPreview(ex, '共有できなかったので画像を保存しました');
+      });
   }
   // v10: one 「画像にする」 button = the former 共有 (Web Share with the PNG file; otherwise download + preview)
   var exportCount = 0;
-  function doShare() {
+  function deliver(ex) {
+    if (C.chooseShareMethod(navigator, exportFile(ex)) === 'share') shareExport(ex, false);
+    else { download(ex); showPreview(ex, 'この環境では共有できないため画像を保存しました'); }
+  }
+  // v14: the GIF (something moves: twinkling lights / falling snow) or the PNG (nothing moves), then cb(ex)
+  function makeExport(anim, cb) {
     exportCount++;
-    exportBlob(function (ex) {
-      var file = null;
-      try { file = new File([ex.blob], fileName(), { type: 'image/png' }); } catch (e) { file = null; }
-      if (C.chooseShareMethod(navigator, file) === 'share') {
-        navigator.share({ files: [file], title: 'マイ・クリスマスツリー', text: 'わたしのクリスマスツリーを飾りました' })
-          .then(function () { toast('共有しました'); })
-          .catch(function (err) {
-            if (err && err.name === 'AbortError') return;
-            download(ex); showPreview(ex, '共有できなかったので画像を保存しました');
-          });
-      } else {
-        download(ex); showPreview(ex, 'この環境では共有できないため画像を保存しました');
-      }
+    if (!anim) { exportBlob(cb); return; }
+    var btn = $('btnExport');
+    gifBusy = true; btn.disabled = true; btn.classList.add('busy');
+    btn.textContent = '作成中 0%';
+    exportGif(function (f) { btn.textContent = '作成中 ' + Math.floor(f * 100) + '%'; }, function (ex) {
+      gifBusy = false; btn.disabled = false; btn.classList.remove('busy'); btn.textContent = '画像にする';
+      if (!ex) { toast('画像の作成に失敗しました'); return; }
+      cb(ex);
     });
   }
+  // v14: computers with a save dialog (Chrome / Edge on Mac・Windows: showSaveFilePicker) choose the folder and name.
+  // The dialog opens right at the tap (browsers allow it only then), the image is made afterwards and written there.
+  // Phones (iPhone / Android: no showSaveFilePicker) keep the share sheet; other browsers keep the download.
+  function canPickSave() { return typeof window.showSaveFilePicker === 'function'; }
+  function pickSave(ext) {
+    var gif = ext === 'gif';
+    return window.showSaveFilePicker({ suggestedName: fileName(ext),
+      types: [{ description: gif ? 'アニメGIF' : 'PNG 画像', accept: gif ? { 'image/gif': ['.gif'] } : { 'image/png': ['.png'] } }] });
+  }
+  function writeTo(handle, ex, onDone) {
+    Promise.resolve().then(function () { return handle.createWritable(); })
+      .then(function (w) { return Promise.resolve(w.write(ex.blob)).then(function () { return w.close(); }); })
+      .then(function () { onDone(true); }, function () { onDone(false); });
+  }
+  function saveToHandle(handle, ex) {
+    writeTo(handle, ex, function (ok) {
+      if (ok) { showPreview(ex, '「' + handle.name + '」に保存しました'); return; }
+      download(ex); showPreview(ex, '選んだ場所に保存できなかったので、ダウンロードに保存しました');
+    });
+  }
+  var picking = false;
+  function doShare() {
+    if (gifBusy || picking) return;
+    if (state.scene === 'photo' && !photo) { toast('写真をえらんでね'); return; } // v4
+    var anim = C.exportAnimates(state);
+    if (!canPickSave()) { makeExport(anim, deliver); return; }
+    picking = true;
+    var p;
+    try { p = pickSave(anim ? 'gif' : 'png'); } catch (e) { p = Promise.reject(e); }
+    p.then(function (handle) {
+      picking = false;
+      makeExport(anim, function (ex) { saveToHandle(handle, ex); });
+    }, function (err) {
+      picking = false;
+      if (err && err.name === 'AbortError') return; // キャンセル: nothing is made
+      makeExport(anim, deliver); // the dialog could not open: as before (share sheet / download)
+    });
+  }
+  // v14: the 「もう一度保存」 button was removed; pvSave appears only as 「共有・保存」 (share needs a fresh tap)
+  function shareAgain() { if (lastExport && previewSharesNext) shareExport(lastExport, true); }
   $('btnExport').onclick = doShare;
-  $('pvSave').onclick = function () { if (lastExport) download(lastExport); };
+  $('pvSave').onclick = shareAgain;
   $('pvClose').onclick = function () { $('previewModal').classList.remove('show'); };
 
   /* ---------- title screen (v3) ---------- */

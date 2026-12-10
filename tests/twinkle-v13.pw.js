@@ -11,7 +11,8 @@
 'use strict';
 const path = require('path');
 const fs = require('fs');
-const { chromium } = require(path.join(__dirname, '..', '..', 'tools', 'node_modules', 'playwright'));
+const { chromium } = require(require('./pw-resolve.js'));
+const { decodeGif } = require('./gif-decode.js');
 
 const ROOT = path.join(__dirname, '..');
 const URL13 = 'file://' + path.join(ROOT, 'index.html');
@@ -39,6 +40,7 @@ const saved = (wires, lit) => ({ v: 2, tree: 'classic', bg: 'room', lit, charms:
 
 async function openApp(browser, url, state, errors) {
   const context = await browser.newContext({ viewport: { width: 405, height: 720 }, deviceScaleFactor: 2, hasTouch: true, acceptDownloads: true });
+  await context.addInitScript(() => { Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true }); }); // v14: as a browser without the save dialog (iPhone / Android / Safari / headless)
   const page = await context.newPage();
   if (errors) {
     page.on('pageerror', e => errors.push(String(e)));
@@ -148,64 +150,60 @@ function pearson(a, b) {
   check('lit OFF: every bulb identical at two moments and darker than lit bulbs', offD === 0 && offMax < onMax - 40, `Δ=${offD} offMax=${r2(offMax)} onMax=${r2(onMax)}`);
   await page.click('#btnLit'); await page.waitForTimeout(300);
 
-  console.log('== T4. 画像にする: every bulb at full brightness ==');
-  const exportBulbs = async (b64) => page.evaluate(async (b64) => {
-    const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
-    const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const g = c.getContext('2d'); g.drawImage(img, 0, 0);
-    const k = img.width / TreeCore.W;
-    return { w: img.width, h: img.height, wires: window.__app.state().wires.map(w => TreeCore.placeBulbs(w.points).map(b => {
-      const d = g.getImageData(Math.round(b.x * k) - 3, Math.round(b.y * k) - 3, 7, 7).data; let s = 0;
-      for (let i = 0; i < d.length; i += 4) s += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-      return s / 49;
-    })) };
-  }, b64);
-  // reference at the same scale: brightest (exportFrame) vs. a live (non-export) frame at t where bulbs are dim
-  const refBulbs = (exportFrame, t) => page.evaluate(([exportFrame, t]) => {
-    const s = window.__app.state(), c = document.createElement('canvas'); c.width = TreeCore.EXPORT_W; c.height = TreeCore.EXPORT_H;
-    const g = c.getContext('2d'); g.setTransform(TreeCore.EXPORT_W / TreeCore.W, 0, 0, TreeCore.EXPORT_H / TreeCore.H, 0, 0);
-    TreeCore.drawScene(g, s, { t, exportFrame, flakes: [] }); g.setTransform(1, 0, 0, 1, 0, 0);
-    const k = c.width / TreeCore.W;
-    return s.wires.map(w => TreeCore.placeBulbs(w.points).map(b => {
-      const d = g.getImageData(Math.round(b.x * k) - 3, Math.round(b.y * k) - 3, 7, 7).data; let q = 0;
-      for (let i = 0; i < d.length; i += 4) q += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-      return q / 49;
-    }));
-  }, [exportFrame, t]);
-  for (const when of [0, 1]) {
-    if (when) await page.waitForTimeout(1300); // export at a different twinkle phase -> still all bright
-    const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 10000 }), page.click('#btnExport')]);
-    const p = path.join(OUT, `twinkle-v13-export-${when ? 'b' : 'a'}-1080x1920.png`); await dl.saveAs(p);
-    await page.waitForTimeout(200); await page.click('#pvClose'); await page.waitForTimeout(150);
-    const ex = await exportBulbs(fs.readFileSync(p).toString('base64'));
-    const bright = await refBulbs(true, 0);
-    let worst = 0, n = 0;
-    ex.wires.forEach((w, k) => w.forEach((v, i) => { n++; worst = Math.max(worst, bright[k][i] - v); }));
-    check(`export ${when ? 'B (1.3 s later)' : 'A'}: PNG ${ex.w}x${ex.h}; all ${n} bulbs as bright as the brightest phase`, ex.w === 1080 && ex.h === 1920 && worst < 3, `worst shortfall ${r2(worst)} lum`);
-    if (!when) {
-      // a live frame does have dim bulbs; the export does not
-      let dimLive = 0, dimMax = 0;
-      for (const t of [0.4, 1.0, 1.6]) { const live = await refBulbs(false, t); live.forEach((w, k) => w.forEach((v, i) => { const d = bright[k][i] - v; if (d > 15) dimLive++; dimMax = Math.max(dimMax, d); })); }
-      check('a live (non-export) frame has visibly dimmer bulbs than the export (so the export check is meaningful)', dimLive > 10 && dimMax > 30, `${dimLive} dim bulb samples, max ${r2(dimMax)} lum darker`);
-    }
+  // v14 (SPEC_v14_GIF.md): 画像にする now makes an animated GIF that replays the twinkle (v13's "export = all bulbs at
+  // full brightness" still holds for the PNG path / renderExport, checked in logic.test.js).
+  console.log('== T4 (v14). 画像にする: animated GIF replays the twinkle ==');
+  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), page.click('#btnExport')]);
+  const gp = path.join(OUT, 'twinkle-v14-export.gif'); await dl.saveAs(gp);
+  await page.waitForTimeout(200); await page.click('#pvClose'); await page.waitForTimeout(150);
+  const gif = decodeGif(fs.readFileSync(gp));
+  const meta = await page.evaluate(() => ({ N: TreeCore.GIF_FRAMES, loop: TreeCore.GIF_LOOP, delay: TreeCore.GIF_DELAY_CS,
+    wires: window.__app.state().wires.map(w => ({ id: w.id, bulbs: TreeCore.placeBulbs(w.points).map(b => ({ x: b.x, y: b.y, i: b.i })) })) }));
+  check(`GIF 1080x1920, ${meta.N} frames, ${meta.delay / 100}s each (${meta.loop}s of animation played in ${meta.N * meta.delay / 100}s = 2x), loops forever`,
+    gif.w === 1080 && gif.h === 1920 && gif.frames.length === meta.N && gif.loop === 0 && gif.frames.every(f => f.gce && f.gce.delay === meta.delay),
+    `${gif.w}x${gif.h} ${gif.frames.length} frames loop=${gif.loop}`);
+  const k = gif.w / 540, lumAt = (rgba, x, y) => { let q = 0; for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
+    const o = ((Math.round(y * k) + dy) * gif.w + Math.round(x * k) + dx) * 4; q += 0.299 * rgba[o] + 0.587 * rgba[o + 1] + 0.114 * rgba[o + 2]; } return q / 49; };
+  let varied = 0, total = 0, corrSum = 0, corrN = 0, minRange = 1e9; const ranges = [];
+  for (const w of meta.wires) for (const b of w.bulbs) {
+    const series = gif.frames.map(f => lumAt(f.rgba, b.x, b.y));
+    const expect = await page.evaluate(([i, id, N, L]) => Array.from({ length: N }, (_, j) => TreeCore.bulbBrightness(i, j * L / N, id)), [b.i, w.id, meta.N, meta.loop]);
+    const rg = Math.max(...series) - Math.min(...series); ranges.push(r2(rg)); minRange = Math.min(minRange, rg);
+    total++; if (rg > 25) varied++;
+    corrSum += pearson(series, expect); corrN++;
   }
+  // (the bulb core saturates towards white, so some bulbs swing less in a 7x7 luminance average; all of them move)
+  check('every bulb gets brighter and darker over the GIF (luminance range > 10 for all, > 25 for most)', minRange > 10 && varied >= total * 0.6,
+    `${varied}/${total} bulbs > 25, smallest range ${r2(minRange)}`);
+  check('the brightness follows the app\'s twinkle wave (mean correlation with bulbBrightness > 0.8)', corrSum / corrN > 0.8, `r = ${r2(corrSum / corrN)}`);
+  const seam = await page.evaluate(() => {
+    const s = window.__app.state(), a = document.createElement('canvas'), b = document.createElement('canvas');
+    TreeCore.renderGifFrame(s, a, null, 0); TreeCore.renderGifFrame(s, b, null, TreeCore.GIF_LOOP);
+    return a.toDataURL() === b.toDataURL();
+  });
+  check('seamless loop: the frame at t = loop length is pixel-identical to frame 0', seam);
 
-  console.log('== T5. charms unchanged vs v12 ==');
-  // same saved state, lights OFF (no bulb glow): charm pixels in v12 and v13 are identical
-  const charmPix = async (url, lit) => {
-    const pg = await openApp(browser, url, saved([], lit), null);
-    const px = await pg.evaluate(() => new Promise(res => requestAnimationFrame(() => res(document.getElementById('cv').toDataURL('image/png')))));
-    await pg.context().close(); return px;
-  };
-  for (const lit of [false, true]) {
-    const a = await charmPix(URL12, lit), b = await charmPix(URL13, lit);
-    // same PNG encoding of the canvas = identical pixels; otherwise count differing pixels in the page
-    const d = a === b ? 0 : await page.evaluate(async ([a, b]) => {
-      const load = async (u) => { const im = new Image(); im.src = u; await im.decode(); const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const g = c.getContext('2d'); g.drawImage(im, 0, 0); return g.getImageData(0, 0, c.width, c.height).data; };
-      const x = await load(a), y = await load(b); let n = 0;
-      for (let i = 0; i < x.length; i += 4) if (Math.abs(x[i] - y[i]) + Math.abs(x[i + 1] - y[i + 1]) + Math.abs(x[i + 2] - y[i + 2]) > 30) n++;
-      return n;
-    }, [a, b]);
-    check(`charms (no wires, lit ${lit ? 'ON' : 'OFF'}) are pixel-identical to v12`, d === 0, d + ' px differ');
+  if (fs.existsSync(path.join(ROOT, 'v12_backup', 'index.html'))) {
+    console.log('== T5. charms unchanged vs v12 ==');
+    // same saved state, lights OFF (no bulb glow): charm pixels in v12 and v13 are identical
+    const charmPix = async (url, lit) => {
+      const pg = await openApp(browser, url, saved([], lit), null);
+      const px = await pg.evaluate(() => new Promise(res => requestAnimationFrame(() => res(document.getElementById('cv').toDataURL('image/png')))));
+      await pg.context().close(); return px;
+    };
+    for (const lit of [false, true]) {
+      const a = await charmPix(URL12, lit), b = await charmPix(URL13, lit);
+      // same PNG encoding of the canvas = identical pixels; otherwise count differing pixels in the page
+      const d = a === b ? 0 : await page.evaluate(async ([a, b]) => {
+        const load = async (u) => { const im = new Image(); im.src = u; await im.decode(); const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const g = c.getContext('2d'); g.drawImage(im, 0, 0); return g.getImageData(0, 0, c.width, c.height).data; };
+        const x = await load(a), y = await load(b); let n = 0;
+        for (let i = 0; i < x.length; i += 4) if (Math.abs(x[i] - y[i]) + Math.abs(x[i + 1] - y[i + 1]) + Math.abs(x[i + 2] - y[i + 2]) > 30) n++;
+        return n;
+      }, [a, b]);
+      check(`charms (no wires, lit ${lit ? 'ON' : 'OFF'}) are pixel-identical to v12`, d === 0, d + ' px differ');
+    }
+  } else {
+    console.log('  SKIP T5: v12_backup/index.html が無いため v12 との比較を省略');
   }
 
   console.log('== T6. hygiene ==');

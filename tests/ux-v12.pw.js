@@ -10,7 +10,7 @@
 'use strict';
 const path = require('path');
 const fs = require('fs');
-const { chromium } = require(path.join(__dirname, '..', '..', 'tools', 'node_modules', 'playwright'));
+const { chromium } = require(require('./pw-resolve.js'));
 
 const ROOT = path.join(__dirname, '..');
 const URL12 = 'file://' + path.join(ROOT, 'index.html');
@@ -33,6 +33,7 @@ const EMPTY_ROOM = { v: 2, tree: 'classic', bg: 'room', lit: false, charms: [], 
 
 async function openApp(browser, url, vp, errors, saved) {
   const context = await browser.newContext({ viewport: vp, deviceScaleFactor: 2, hasTouch: true });
+  await context.addInitScript(() => { Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true }); }); // v14: as a browser without the save dialog (iPhone / Android / Safari / headless)
   const page = await context.newPage();
   if (errors) {
     page.on('pageerror', e => errors.push(String(e)));
@@ -140,7 +141,7 @@ const bgPx = (page, bg, x, y) => page.evaluate(([bg, x, y]) => {
       back: { l: back.left - st.left, t: back.top - st.top, w: back.width, h: back.height }, stageW: st.width };
   });
   check('no top bar and no 対象 / 背景 buttons on the decorating screen', !ui.top && ui.topbtn === 0, JSON.stringify(ui));
-  check('the only control over the scene is the small 「‹ もどる」 text button at the top-left', ui.overScene.join(',') === 'btnBack' && ui.backText === '‹ もどる' &&
+  check('the only controls over the scene are the small 「‹ もどる」 text button at the top-left (+ v15: the ♪ switch at the top-right)', ui.overScene.join(',') === 'btnBack,btnBgm' && ui.backText === '‹ もどる' &&
     ui.back.l < 12 && ui.back.t < 12 && ui.back.w < ui.stageW * 0.3 && ui.back.h <= 40, `${r1(ui.back.w)}x${r1(ui.back.h)}px at ${r1(ui.back.l)},${r1(ui.back.t)}`);
   // every text on the decorating screen is a button / tab / tile / colour name (no sentences)
   const texts = {};
@@ -240,103 +241,107 @@ const bgPx = (page, bg, x, y) => page.evaluate(([bg, x, y]) => {
   await go(page);
   check('…決定: tree mode, background 雪景色, photo background 夜景 kept', (await st(page)).scene === 'tree' && (await st(page)).bg === 'snow' && (await st(page)).photoBg === 'night');
 
-  console.log('== W5. scene scale vs v11 (measured, 405x720) ==');
-  const v11page = await openApp(browser, URL11, { width: 405, height: 720 }, null);
-  await start(v11page);
-  const m = { v11: {}, v12: {} };
-  for (const [name, pg] of [['v11', v11page], ['v12', page]]) {
-    for (const t of TARGETS) {
-      await chooseTarget(pg, t);
-      await pg.click('.tab[data-mode="charm"]'); await pg.waitForTimeout(60);
-      const c = await viewInfo(pg, t);
-      await pg.click('.tab[data-mode="wire"]'); await pg.waitForTimeout(60);
-      const w = await viewInfo(pg, t);
-      m[name][t] = { charm: c, wire: w };
+  if (fs.existsSync(path.join(ROOT, 'v11_backup', 'index.html'))) {
+    console.log('== W5. scene scale vs v11 (measured, 405x720) ==');
+    const v11page = await openApp(browser, URL11, { width: 405, height: 720 }, null);
+    await start(v11page);
+    const m = { v11: {}, v12: {} };
+    for (const [name, pg] of [['v11', v11page], ['v12', page]]) {
+      for (const t of TARGETS) {
+        await chooseTarget(pg, t);
+        await pg.click('.tab[data-mode="charm"]'); await pg.waitForTimeout(60);
+        const c = await viewInfo(pg, t);
+        await pg.click('.tab[data-mode="wire"]'); await pg.waitForTimeout(60);
+        const w = await viewInfo(pg, t);
+        m[name][t] = { charm: c, wire: w };
+      }
+      await chooseTarget(pg, 'classic'); await pg.click('.tab[data-mode="charm"]');
     }
-    await chooseTarget(pg, 'classic'); await pg.click('.tab[data-mode="charm"]');
-  }
-  const backBox = await page.evaluate(() => { const st = document.getElementById('stage').getBoundingClientRect(), r = document.getElementById('btnBack').getBoundingClientRect(); return { r: r.right - st.left, b: r.bottom - st.top }; });
-  for (const t of TARGETS) {
-    const a = m.v11[t].charm, b = m.v12[t].charm, bw = m.v12[t].wire;
-    check(`${t}: scene clearly bigger than v11 (かざる ${r3(a.ratio)}× → ${r3(b.ratio)}×, でんきせん ${r3(m.v11[t].wire.ratio)}× → ${r3(bw.ratio)}×)`,
-      (b.ratio > a.ratio + 0.1 || b.ratio >= 1 - 1e-9) && (bw.ratio > m.v11[t].wire.ratio + 0.1 || bw.ratio >= 1 - 1e-9) && b.ratio > a.ratio && bw.ratio > m.v11[t].wire.ratio);
-    check(`${t}: whole target on screen, above the panel, both tabs`, [b, bw].every(v => v.boxTop >= -0.5 && v.boxBot <= v.free + 0.5 && v.ratio <= 1 + 1e-9),
-      `かざる ${r1(b.boxTop)}..${r1(b.boxBot)} / free 0..${b.free}; でんきせん ${r1(bw.boxTop)}..${r1(bw.boxBot)} / 0..${bw.free}`);
-  }
-  const ts = await page.evaluate(() => { const v = window.__app.view(); return v.oy + (96 - TreeCore.charmRadius({ type: 'topstar' })) * v.s; });
-  check('a トップ星 at the tree tip (y=96) is fully on screen at the new size', ts >= 0, `top edge ${r1(ts)}px`);
-  check('「‹ もどる」 stays clear of the tree top (top star is at the centre, the button at the left)', m.v12.classic.charm.cx - 30 > backBox.r, `button right edge ${r1(backBox.r)}px, tree centre ${r1(m.v12.classic.charm.cx)}px`);
-  console.log(`  (info) 405x720 tree scale: v10 0.638× → v11 ${r3(m.v11.classic.charm.ratio)}× → v12 ${r3(m.v12.classic.charm.ratio)}× (かざる); でんきせん ${r3(m.v12.classic.wire.ratio)}×; panel ${m.v11.classic.charm.panel} → ${m.v12.classic.charm.panel}px`);
+    const backBox = await page.evaluate(() => { const st = document.getElementById('stage').getBoundingClientRect(), r = document.getElementById('btnBack').getBoundingClientRect(); return { r: r.right - st.left, b: r.bottom - st.top }; });
+    for (const t of TARGETS) {
+      const a = m.v11[t].charm, b = m.v12[t].charm, bw = m.v12[t].wire;
+      check(`${t}: scene clearly bigger than v11 (かざる ${r3(a.ratio)}× → ${r3(b.ratio)}×, でんきせん ${r3(m.v11[t].wire.ratio)}× → ${r3(bw.ratio)}×)`,
+        (b.ratio > a.ratio + 0.1 || b.ratio >= 1 - 1e-9) && (bw.ratio > m.v11[t].wire.ratio + 0.1 || bw.ratio >= 1 - 1e-9) && b.ratio > a.ratio && bw.ratio > m.v11[t].wire.ratio);
+      check(`${t}: whole target on screen, above the panel, both tabs`, [b, bw].every(v => v.boxTop >= -0.5 && v.boxBot <= v.free + 0.5 && v.ratio <= 1 + 1e-9),
+        `かざる ${r1(b.boxTop)}..${r1(b.boxBot)} / free 0..${b.free}; でんきせん ${r1(bw.boxTop)}..${r1(bw.boxBot)} / 0..${bw.free}`);
+    }
+    const ts = await page.evaluate(() => { const v = window.__app.view(); return v.oy + (96 - TreeCore.charmRadius({ type: 'topstar' })) * v.s; });
+    check('a トップ星 at the tree tip (y=96) is fully on screen at the new size', ts >= 0, `top edge ${r1(ts)}px`);
+    check('「‹ もどる」 stays clear of the tree top (top star is at the centre, the button at the left)', m.v12.classic.charm.cx - 30 > backBox.r, `button right edge ${r1(backBox.r)}px, tree centre ${r1(m.v12.classic.charm.cx)}px`);
+    console.log(`  (info) 405x720 tree scale: v10 0.638× → v11 ${r3(m.v11.classic.charm.ratio)}× → v12 ${r3(m.v12.classic.charm.ratio)}× (かざる); でんきせん ${r3(m.v12.classic.wire.ratio)}×; panel ${m.v11.classic.charm.panel} → ${m.v12.classic.charm.panel}px`);
 
-  console.log('== W6. placed charm size vs v11 (pixels measured on screen) and hit area ==');
-  const roomV11 = await openApp(browser, URL11, { width: 405, height: 720 }, null, EMPTY_ROOM); await start(roomV11);
-  const roomV12 = await openApp(browser, URL12, { width: 405, height: 720 }, errors, EMPTY_ROOM); await start(roomV12);
-  const sizes = {};
-  for (const type of ['ball', 'star', 'present', 'topstar']) {
-    const [x, y] = type === 'topstar' ? [270, 92] : [270, 460];
-    const a = await measureCharm(roomV11, type, x, y), b = await measureCharm(roomV12, type, x, y);
-    sizes[type] = { a, b, screen: b.w / a.w, scene: (b.w / m.v12.classic.charm.s) / (a.w / m.v11.classic.charm.s) };
-  }
-  for (const [type, z] of Object.entries(sizes)) {
-    check(`${type}: drawn bigger on screen than v11 (${r1(z.a.w)}x${r1(z.a.h)} → ${r1(z.b.w)}x${r1(z.b.h)}px = ${r3(z.screen)}×; relative to the tree ${r3(z.scene)}×)`,
-      z.screen > 1.4 && z.scene > 1.25 && z.scene < 1.55);
-  }
-  const hit = await roomV12.evaluate(() => TreeCore.charmRadius({ type: 'ball' }) * 1.15 + 4);
-  await roomV12.locator('.tile[data-type="ball"]').click(); await tapLogical(roomV12, 270, 460);
-  await roomV12.locator('.tile[data-type="ball"]').click(); // deselect
-  await tapLogical(roomV12, 270 + 31, 460); // 31 units away: outside the v11 reach (19*1.15+4 = 25.85), inside v12 (34.59)
-  s = await st(roomV12);
-  check(`hit area follows the size: a tap 31 units from the centre grabs the ball (v12 reach ${r1(hit)}, v11 25.9)`,
-    s.charms.length === 1 && (await roomV12.evaluate(() => window.__app.ui.selectedId)) === s.charms[0].id, `${s.charms.length} charms`);
-  // drag from the edge of the grab area moves the charm
-  const p0 = await roomV12.evaluate(() => window.__app.toClient(270 + 30, 460)), p1 = await roomV12.evaluate(() => window.__app.toClient(270 + 30, 520));
-  await roomV12.mouse.move(p0.x, p0.y); await roomV12.mouse.down(); await roomV12.mouse.move(p1.x, p1.y, { steps: 6 }); await roomV12.mouse.up(); await roomV12.waitForTimeout(80);
-  s = await st(roomV12);
-  check('dragging from the edge of the bigger grab area moves the charm', s.charms.length === 1 && Math.abs(s.charms[0].y - 520) < 2, `y=${s.charms[0].y}`);
-  await roomV11.context().close();
+    console.log('== W6. placed charm size vs v11 (pixels measured on screen) and hit area ==');
+    const roomV11 = await openApp(browser, URL11, { width: 405, height: 720 }, null, EMPTY_ROOM); await start(roomV11);
+    const roomV12 = await openApp(browser, URL12, { width: 405, height: 720 }, errors, EMPTY_ROOM); await start(roomV12);
+    const sizes = {};
+    for (const type of ['ball', 'star', 'present', 'topstar']) {
+      const [x, y] = type === 'topstar' ? [270, 92] : [270, 460];
+      const a = await measureCharm(roomV11, type, x, y), b = await measureCharm(roomV12, type, x, y);
+      sizes[type] = { a, b, screen: b.w / a.w, scene: (b.w / m.v12.classic.charm.s) / (a.w / m.v11.classic.charm.s) };
+    }
+    for (const [type, z] of Object.entries(sizes)) {
+      check(`${type}: drawn bigger on screen than v11 (${r1(z.a.w)}x${r1(z.a.h)} → ${r1(z.b.w)}x${r1(z.b.h)}px = ${r3(z.screen)}×; relative to the tree ${r3(z.scene)}×)`,
+        z.screen > 1.4 && z.scene > 1.25 && z.scene < 1.55);
+    }
+    const hit = await roomV12.evaluate(() => TreeCore.charmRadius({ type: 'ball' }) * 1.15 + 4);
+    await roomV12.locator('.tile[data-type="ball"]').click(); await tapLogical(roomV12, 270, 460);
+    await roomV12.locator('.tile[data-type="ball"]').click(); // deselect
+    await tapLogical(roomV12, 270 + 31, 460); // 31 units away: outside the v11 reach (19*1.15+4 = 25.85), inside v12 (34.59)
+    s = await st(roomV12);
+    check(`hit area follows the size: a tap 31 units from the centre grabs the ball (v12 reach ${r1(hit)}, v11 25.9)`,
+      s.charms.length === 1 && (await roomV12.evaluate(() => window.__app.ui.selectedId)) === s.charms[0].id, `${s.charms.length} charms`);
+    // drag from the edge of the grab area moves the charm
+    const p0 = await roomV12.evaluate(() => window.__app.toClient(270 + 30, 460)), p1 = await roomV12.evaluate(() => window.__app.toClient(270 + 30, 520));
+    await roomV12.mouse.move(p0.x, p0.y); await roomV12.mouse.down(); await roomV12.mouse.move(p1.x, p1.y, { steps: 6 }); await roomV12.mouse.up(); await roomV12.waitForTimeout(80);
+    s = await st(roomV12);
+    check('dragging from the edge of the bigger grab area moves the charm', s.charms.length === 1 && Math.abs(s.charms[0].y - 520) < 2, `y=${s.charms[0].y}`);
+    await roomV11.context().close();
 
-  // old save: S and L charms are drawn at the same new size
-  const oldSave = { ...EMPTY_ROOM, charms: [{ id: 1, type: 'ball', color: 'red', size: 'S', x: 180, y: 520 }, { id: 2, type: 'ball', color: 'red', size: 'L', x: 360, y: 520 }], nextId: 3 };
-  const oldPg = await openApp(browser, URL12, { width: 405, height: 720 }, errors, oldSave); await start(oldPg);
-  const half = await oldPg.evaluate(() => {
-    const cv = document.getElementById('cv'), g = cv.getContext('2d'), r = cv.getBoundingClientRect(), k = cv.width / r.width;
-    // width of the red run through each ball's centre row
-    const run = (x, y) => { const p = window.__app.toClient(x, y), py = Math.round((p.y - r.top) * k), px = Math.round((p.x - r.left) * k), d = g.getImageData(0, py, cv.width, 1).data;
-      const red = (i) => d[i * 4] > 150 && d[i * 4 + 1] < 90 && d[i * 4 + 2] < 90; let a = px, b = px; while (a > 0 && red(a - 1)) a--; while (b < cv.width - 1 && red(b + 1)) b++; return (b - a + 1) / k; };
-    return { S: run(180, 520), L: run(360, 520) };
-  });
-  const st12 = await st(oldPg);
-  check('old save: size S and L balls are drawn at the same new size (size field kept in the data, not used for drawing)',
-    Math.abs(half.S - half.L) <= 1.5 && half.S > 8 && st12.charms.map(c => c.size).join() === 'S,L', `S ${r1(half.S)}px / L ${r1(half.L)}px wide (red core of the ball)`);
-  const ex = await oldPg.evaluate(() => { const c = TreeCore.renderExport(window.__app.state(), (w, h) => { const x = document.createElement('canvas'); x.width = w; x.height = h; return x; }, null);
-    const g = c.getContext('2d'), k = 2, run = (x, y) => { const d = g.getImageData(0, y * k, c.width, 1).data, red = (i) => d[i * 4] > 150 && d[i * 4 + 1] < 90 && d[i * 4 + 2] < 90; let a = x * k, b = x * k; while (a > 0 && red(a - 1)) a--; while (b < c.width - 1 && red(b + 1)) b++; return (b - a + 1) / k; };
-    return { w: c.width, S: run(180, 520), L: run(360, 520) }; });
-  check('export (1080x1920) draws the old S / L charms at one size too', ex.w === 1080 && Math.abs(ex.S - ex.L) <= 1.5 && ex.S > 8, `S ${r1(ex.S)} / L ${r1(ex.L)} logical px (red core)`);
-  await oldPg.context().close();
-  await roomV12.context().close();
+    // old save: S and L charms are drawn at the same new size
+    const oldSave = { ...EMPTY_ROOM, charms: [{ id: 1, type: 'ball', color: 'red', size: 'S', x: 180, y: 520 }, { id: 2, type: 'ball', color: 'red', size: 'L', x: 360, y: 520 }], nextId: 3 };
+    const oldPg = await openApp(browser, URL12, { width: 405, height: 720 }, errors, oldSave); await start(oldPg);
+    const half = await oldPg.evaluate(() => {
+      const cv = document.getElementById('cv'), g = cv.getContext('2d'), r = cv.getBoundingClientRect(), k = cv.width / r.width;
+      // width of the red run through each ball's centre row
+      const run = (x, y) => { const p = window.__app.toClient(x, y), py = Math.round((p.y - r.top) * k), px = Math.round((p.x - r.left) * k), d = g.getImageData(0, py, cv.width, 1).data;
+        const red = (i) => d[i * 4] > 150 && d[i * 4 + 1] < 90 && d[i * 4 + 2] < 90; let a = px, b = px; while (a > 0 && red(a - 1)) a--; while (b < cv.width - 1 && red(b + 1)) b++; return (b - a + 1) / k; };
+      return { S: run(180, 520), L: run(360, 520) };
+    });
+    const st12 = await st(oldPg);
+    check('old save: size S and L balls are drawn at the same new size (size field kept in the data, not used for drawing)',
+      Math.abs(half.S - half.L) <= 1.5 && half.S > 8 && st12.charms.map(c => c.size).join() === 'S,L', `S ${r1(half.S)}px / L ${r1(half.L)}px wide (red core of the ball)`);
+    const ex = await oldPg.evaluate(() => { const c = TreeCore.renderExport(window.__app.state(), (w, h) => { const x = document.createElement('canvas'); x.width = w; x.height = h; return x; }, null);
+      const g = c.getContext('2d'), k = 2, run = (x, y) => { const d = g.getImageData(0, y * k, c.width, 1).data, red = (i) => d[i * 4] > 150 && d[i * 4 + 1] < 90 && d[i * 4 + 2] < 90; let a = x * k, b = x * k; while (a > 0 && red(a - 1)) a--; while (b < c.width - 1 && red(b + 1)) b++; return (b - a + 1) / k; };
+      return { w: c.width, S: run(180, 520), L: run(360, 520) }; });
+    check('export (1080x1920) draws the old S / L charms at one size too', ex.w === 1080 && Math.abs(ex.S - ex.L) <= 1.5 && ex.S > 8, `S ${r1(ex.S)} / L ${r1(ex.L)} logical px (red core)`);
+    await oldPg.context().close();
+    await roomV12.context().close();
 
-  console.log('== W7. screenshots: decorating screen with charms, v11 / v12 side by side ==');
-  await chooseTarget(page, 'classic'); await page.click('.tab[data-mode="charm"]');
-  await page.evaluate(() => { const s = window.__app.state(); s.charms.length = 0; s.wires.length = 0; window.__app.refreshUI(); });
-  await decorate(page);
-  await page.evaluate(() => { document.getElementById('charmList').scrollLeft = 0; });
-  // select one charm so the floating 削除 is visible in the screenshot
-  await tapLogical(page, 326, 384); await page.waitForTimeout(150);
-  const shot12 = path.join(OUT, 'ux-v12-01-kazaru.png');
-  await page.screenshot({ path: shot12 }); console.log('  [shot] screenshots/ux-v12-01-kazaru.png');
-  const n12 = (await st(page)).charms.length;
-  check('screenshot: 15 charms on the tree, 削除 showing for the selected one', n12 === 15 && (await page.isVisible('#btnDelCharm')), `${n12} charms`);
-  await page.locator('.tile[data-type="ball"]').click(); await page.waitForTimeout(200);
-  await v11page.evaluate(() => { const s = window.__app.state(); s.charms.length = 0; s.wires.length = 0; });
-  await decorate(v11page);
-  const buf11 = await v11page.screenshot(), buf12 = await page.screenshot();
-  const cmp = await browser.newPage({ viewport: { width: 860, height: 800 } });
-  await cmp.setContent(`<body style="margin:0;background:#222;font:600 18px system-ui,sans-serif;color:#fff;display:flex;gap:20px;padding:10px">
-    <div><div style="height:30px">v11（シーン約${r3(m.v11.classic.charm.ratio)}倍）</div><img style="width:405px" src="data:image/png;base64,${buf11.toString('base64')}"></div>
-    <div><div style="height:30px">v12（シーン約${r3(m.v12.classic.charm.ratio)}倍・チャーム1.4倍）</div><img style="width:405px" src="data:image/png;base64,${buf12.toString('base64')}"></div></body>`);
-  await cmp.waitForTimeout(200);
-  await cmp.screenshot({ path: path.join(OUT, 'ux-v12-03-compare-v11.png') }); console.log('  [shot] screenshots/ux-v12-03-compare-v11.png');
-  await cmp.close();
+    console.log('== W7. screenshots: decorating screen with charms, v11 / v12 side by side ==');
+    await chooseTarget(page, 'classic'); await page.click('.tab[data-mode="charm"]');
+    await page.evaluate(() => { const s = window.__app.state(); s.charms.length = 0; s.wires.length = 0; window.__app.refreshUI(); });
+    await decorate(page);
+    await page.evaluate(() => { document.getElementById('charmList').scrollLeft = 0; });
+    // select one charm so the floating 削除 is visible in the screenshot
+    await tapLogical(page, 326, 384); await page.waitForTimeout(150);
+    const shot12 = path.join(OUT, 'ux-v12-01-kazaru.png');
+    await page.screenshot({ path: shot12 }); console.log('  [shot] screenshots/ux-v12-01-kazaru.png');
+    const n12 = (await st(page)).charms.length;
+    check('screenshot: 15 charms on the tree, 削除 showing for the selected one', n12 === 15 && (await page.isVisible('#btnDelCharm')), `${n12} charms`);
+    await page.locator('.tile[data-type="ball"]').click(); await page.waitForTimeout(200);
+    await v11page.evaluate(() => { const s = window.__app.state(); s.charms.length = 0; s.wires.length = 0; });
+    await decorate(v11page);
+    const buf11 = await v11page.screenshot(), buf12 = await page.screenshot();
+    const cmp = await browser.newPage({ viewport: { width: 860, height: 800 } });
+    await cmp.setContent(`<body style="margin:0;background:#222;font:600 18px system-ui,sans-serif;color:#fff;display:flex;gap:20px;padding:10px">
+      <div><div style="height:30px">v11（シーン約${r3(m.v11.classic.charm.ratio)}倍）</div><img style="width:405px" src="data:image/png;base64,${buf11.toString('base64')}"></div>
+      <div><div style="height:30px">v12（シーン約${r3(m.v12.classic.charm.ratio)}倍・チャーム1.4倍）</div><img style="width:405px" src="data:image/png;base64,${buf12.toString('base64')}"></div></body>`);
+    await cmp.waitForTimeout(200);
+    await cmp.screenshot({ path: path.join(OUT, 'ux-v12-03-compare-v11.png') }); console.log('  [shot] screenshots/ux-v12-03-compare-v11.png');
+    await cmp.close();
+  } else {
+    console.log('  SKIP W5-W7: v11_backup/index.html が無いため v11 との比較を省略');
+  }
 
   console.log('== W8. narrower phone (360x640) ==');
   await page.setViewportSize({ width: 360, height: 640 }); await page.waitForTimeout(300);

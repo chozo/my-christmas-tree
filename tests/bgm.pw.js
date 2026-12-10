@@ -6,7 +6,7 @@
 'use strict';
 const path = require('path');
 const fs = require('fs');
-const { chromium } = require(path.join(__dirname, '..', '..', 'tools', 'node_modules', 'playwright'));
+const { chromium } = require(require('./pw-resolve.js'));
 
 const ROOT = path.join(__dirname, '..');
 const URL = 'file://' + path.join(ROOT, 'index.html');
@@ -18,11 +18,12 @@ function check(name, cond, extra) {
   if (cond) { pass++; console.log('  ok  ' + name + (extra ? '  (' + extra + ')' : '')); }
   else { fail++; console.log('  NG  ' + name + (extra ? '  (' + extra + ')' : '')); }
 }
-function pngSize(buf) { return { w: buf.readUInt32BE(16), h: buf.readUInt32BE(20), sig: buf.slice(1, 4).toString() }; }
+const { imgSize: pngSize } = require('./gif-decode.js'); // v14: PNG or GIF
 
 (async () => {
   const browser = await chromium.launch();
   const context = await browser.newContext({ viewport: { width: 405, height: 720 }, deviceScaleFactor: 2, hasTouch: true, acceptDownloads: true });
+  await context.addInitScript(() => { Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true }); }); // v14: as a browser without the save dialog (iPhone / Android / Safari / headless)
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(String(e)));
@@ -52,8 +53,8 @@ function pngSize(buf) { return { w: buf.readUInt32BE(16), h: buf.readUInt32BE(20
   console.log('== A1. before any user action ==');
   let i0 = await info();
   check('no AudioContext before the first tap (autoplay policy respected)', i0.ctx === 'none' && !i0.playing, `ctx=${i0.ctx}`);
-  check('v10: no ♪ ON/OFF button anywhere, and no bgm field in the state', (await page.locator('#btnBgm').count()) === 0 && !(await page.locator('text=♪').count())
-    && await page.evaluate(() => !('bgm' in window.__app.state())));
+  check('v15: the ♪ button is back (「♪ ON」 by default), the state has music:true and no old bgm field', (await page.textContent('#btnBgm')) === '♪ ON'
+    && await page.evaluate(() => window.__app.state().music === true && !('bgm' in window.__app.state())));
 
   console.log('== A2. first tap starts the BGM ==');
   await dismissTitle(); // v3: the 「はじめる」 tap is now the first user gesture
@@ -66,6 +67,36 @@ function pngSize(buf) { return { w: buf.readUInt32BE(16), h: buf.readUInt32BE(20
   check('signal actually flows through the BGM bus (AnalyserNode RMS > 0.002)', lv > 0.002, `peak RMS=${lv.toFixed(4)}`);
   check('the first tap still did its v1 job (charm placed)', (await page.evaluate(() => window.__app.state().charms.length)) === 1);
   await shot('bgm-01-playing-on.png');
+
+  console.log('== A3 (v15). ♪ OFF / ON ==');
+  const bb = await page.locator('#btnBgm').boundingBox(), back = await page.locator('#btnBack').boundingBox(), stageW = await page.evaluate(() => document.getElementById('stage').clientWidth);
+  check('♪ button sits top-right (>= 36px tall), not overlapping 「‹ もどる」', bb.height >= 36 && bb.x + bb.width > stageW - 20 && bb.x > back.x + back.width && Math.abs(bb.y - back.y) < 2,
+    `♪ ${Math.round(bb.x)},${Math.round(bb.y)} ${Math.round(bb.width)}x${Math.round(bb.height)}`);
+  await page.click('#btnBgm'); await page.waitForTimeout(500);
+  r = await advance(1200);
+  check('♪ OFF: label 「♪ OFF」 (aria-pressed=false), no beats scheduled, BGM bus silent', (await page.textContent('#btnBgm')) === '♪ OFF' && (await page.getAttribute('#btnBgm', 'aria-pressed')) === 'false'
+    && !r.b.playing && r.d === 0 && (await info()).level < 0.0005, `+${r.d} beats, level ${(await info()).level.toFixed(5)}`);
+  check('♪ OFF does not add a もどす step and leaves the decorations alone', (await page.evaluate(() => window.__app.history().length)) === 1 && (await page.evaluate(() => window.__app.state().charms.length)) === 1);
+  await page.mouse.click(5, 300); await page.keyboard.press('Shift'); await page.waitForTimeout(500); // other gestures (a tap off the tree, a key)
+  r = await advance(800);
+  check('while ♪ OFF, other taps do not restart the BGM', !r.b.playing && r.d === 0);
+  await shot('bgm-02-off.png');
+  await page.waitForTimeout(400);
+  check('♪ OFF is saved (music:false)', await page.evaluate(() => JSON.parse(localStorage.getItem(TreeCore.STORAGE_KEY)).music === false));
+  await page.reload(); await page.waitForTimeout(500);
+  await dismissTitle(); await page.waitForTimeout(400);
+  r = await advance(800);
+  check('reload with ♪ OFF: 「♪ OFF」 restored and 「はじめる」 stays silent', (await page.textContent('#btnBgm')) === '♪ OFF' && !r.b.playing && r.d === 0, `+${r.d}`);
+  await page.click('#btnBgm'); await page.waitForTimeout(500);
+  r = await advance(1200);
+  check('♪ ON again: plays right away', (await page.textContent('#btnBgm')) === '♪ ON' && r.b.ctx === 'running' && r.b.playing && r.d >= 2, `+${r.d}`);
+  await page.waitForTimeout(400);
+  check('♪ ON is saved (music:true)', await page.evaluate(() => JSON.parse(localStorage.getItem(TreeCore.STORAGE_KEY)).music === true));
+  const topAtBgm = () => page.evaluate(() => { const b = document.getElementById('btnBgm').getBoundingClientRect(), el = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); return el ? (el.id || el.className || el.tagName) : ''; });
+  check('on the decorating screen the ♪ button is on top (tappable)', await page.evaluate(() => {
+    const b = document.getElementById('btnBgm').getBoundingClientRect(), el = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
+    return el && el.id === 'btnBgm';
+  }));
 
   console.log('== A4. page hidden → pause, visible → resume ==');
   await setHidden(true);
@@ -81,6 +112,7 @@ function pngSize(buf) { return { w: buf.readUInt32BE(16), h: buf.readUInt32BE(20
   await page.evaluate(() => { const o = JSON.parse(localStorage.getItem(TreeCore.STORAGE_KEY)); o.bgm = false; localStorage.setItem(TreeCore.STORAGE_KEY, JSON.stringify(o)); });
   await page.reload(); await page.waitForTimeout(500);
   check('reload: nothing plays until 「はじめる」', (await info()).ctx === 'none');
+  check('v15: on the title screen the ♪ button is covered (not tappable there)', (await topAtBgm()) !== 'btnBgm', await topAtBgm());
   check('other saved items restored as well (the charm)', (await page.evaluate(() => window.__app.state().charms.length)) === 1);
   await dismissTitle();
   await page.waitForTimeout(400);
@@ -88,16 +120,18 @@ function pngSize(buf) { return { w: buf.readUInt32BE(16), h: buf.readUInt32BE(20
   check('old save with bgm:false: 「はじめる」 still starts the BGM (setting ignored)', r.b.ctx === 'running' && r.b.playing && r.d >= 1, `ctx=${r.b.ctx} +${r.d}`);
   await tap(300, 520); await page.waitForTimeout(500); // any change triggers the (debounced) autosave
   check('the ignored field is not written back on the next save', await page.evaluate(() => !('bgm' in JSON.parse(localStorage.getItem(TreeCore.STORAGE_KEY)))));
+  check('v15: …and the new switch is written as music:true', await page.evaluate(() => JSON.parse(localStorage.getItem(TreeCore.STORAGE_KEY)).music === true));
 
-  console.log('== A6. PNG export while BGM plays ==');
-  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 10000 }), page.click('#btnExport')]); // v10: 画像にする
+  console.log('== A6. export (v14: PNG, or animated GIF when something moves) while BGM plays ==');
+  const want = (await page.evaluate(() => TreeCore.exportAnimates(window.__app.state())) ? 'GIF' : 'PNG');
+  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), page.click('#btnExport')]); // v10: 画像にする
   const dlPath = path.join(OUT, 'bgm-export-check.png');
   await dl.saveAs(dlPath);
   const sz = pngSize(fs.readFileSync(dlPath));
   await page.waitForSelector('#previewModal.show');
   await page.click('#pvClose');
   r = await advance(800);
-  check('画像にする still yields a 1080x1920 PNG and BGM keeps running', sz.sig === 'PNG' && sz.w === 1080 && sz.h === 1920 && r.b.playing && r.d >= 1, `${sz.w}x${sz.h}, +${r.d}`);
+  check(`画像にする still yields a 1080x1920 ${want} and BGM keeps running`, sz.sig === want && sz.w === 1080 && sz.h === 1920 && r.b.playing && r.d >= 1, `${sz.w}x${sz.h}, +${r.d}`);
   fs.unlinkSync(dlPath);
 
   console.log('== B. offline render of the BGM (2 loops) ==');

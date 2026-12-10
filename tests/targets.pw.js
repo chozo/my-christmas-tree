@@ -10,7 +10,7 @@
 'use strict';
 const path = require('path');
 const fs = require('fs');
-const { chromium } = require(path.join(__dirname, '..', '..', 'tools', 'node_modules', 'playwright'));
+const { chromium } = require(require('./pw-resolve.js'));
 
 const ROOT = path.join(__dirname, '..');
 const URL = 'file://' + path.join(ROOT, 'index.html');
@@ -22,7 +22,7 @@ function check(name, cond, extra) {
   if (cond) { pass++; console.log('  ok  ' + name + (extra ? '  (' + extra + ')' : '')); }
   else { fail++; console.log('  NG  ' + name + (extra ? '  (' + extra + ')' : '')); }
 }
-function pngSize(buf) { return { w: buf.readUInt32BE(16), h: buf.readUInt32BE(20), sig: buf.slice(1, 4).toString() }; }
+const { imgSize: pngSize } = require('./gif-decode.js'); // v14: PNG or GIF
 const dist = (a, b) => Math.hypot(a.r - b.r, a.g - b.g, a.b - b.b);
 const rgb = (c) => `${c.r},${c.g},${c.b}`;
 
@@ -57,6 +57,7 @@ const FIG = {
 (async () => {
   const browser = await chromium.launch();
   const context = await browser.newContext({ viewport: { width: 405, height: 720 }, deviceScaleFactor: 2, hasTouch: true, acceptDownloads: true });
+  await context.addInitScript(() => { Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true }); }); // v14: as a browser without the save dialog (iPhone / Android / Safari / headless)
   const page = await context.newPage();
   const errors = [], requests = [];
   page.on('pageerror', e => errors.push(String(e)));
@@ -248,11 +249,12 @@ const FIG = {
   check('after reload: 決定 → snowman with its decorations', (await target()) === 'snowman' && (await st()).charms.length === counts.snowman[0]);
 
   console.log('== V6. export a figure ==');
-  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 10000 }), page.click('#btnExport')]); // v10: 画像にする
-  const dlPath = path.join(OUT, 'targets-v8-export-snowman-1080x1920.png');
+  const want = (await page.evaluate(() => TreeCore.exportAnimates(window.__app.state())) ? 'GIF' : 'PNG'); // v14
+  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), page.click('#btnExport')]); // v10: 画像にする
+  const dlPath = path.join(OUT, 'targets-v8-export-snowman-1080x1920.' + want.toLowerCase());
   await dl.saveAs(dlPath);
   const sz = pngSize(fs.readFileSync(dlPath));
-  check('snowman export: PNG 1080x1920', sz.sig === 'PNG' && sz.w === 1080 && sz.h === 1920, `${sz.w}x${sz.h}`);
+  check(`snowman export: ${want} 1080x1920`, sz.sig === want && sz.w === 1080 && sz.h === 1920, `${sz.w}x${sz.h}`);
   await page.waitForSelector('#previewModal.show'); await page.click('#pvClose');
 
   console.log('== V7. 画像アップロード: select → preview → 決定 → photo mode ==');

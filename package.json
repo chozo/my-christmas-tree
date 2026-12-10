@@ -1,0 +1,19 @@
+{
+  "name": "my-christmas-tree",
+  "private": true,
+  "description": "マイ・クリスマスツリー（単一ファイル index.html）",
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "test": "npm run test:logic && npm run test:screens",
+    "test:logic": "node tests/logic.test.js",
+    "test:screens": "node tests/run-pw.js",
+    "ogp": "node tools/ogp/make-ogp.mjs",
+    "build": "node tools/build-dist.mjs",
+    "deploy": "npm run build && wrangler deploy"
+  },
+  "devDependencies": {
+    "playwright": "^1.65.2",
+    "wrangler": "^4.171.1"
+  },
+  "license": "MIT"
+}

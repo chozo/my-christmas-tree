@@ -15,7 +15,7 @@
 'use strict';
 const path = require('path');
 const fs = require('fs');
-const { chromium } = require(path.join(__dirname, '..', '..', 'tools', 'node_modules', 'playwright'));
+const { chromium } = require(require('./pw-resolve.js'));
 
 const ROOT = path.join(__dirname, '..');
 const URL = 'file://' + path.join(ROOT, 'index.html');
@@ -27,7 +27,7 @@ function check(name, cond, extra) {
   if (cond) { pass++; console.log('  ok  ' + name + (extra ? '  (' + extra + ')' : '')); }
   else { fail++; console.log('  NG  ' + name + (extra ? '  (' + extra + ')' : '')); }
 }
-function pngSize(buf) { return { w: buf.readUInt32BE(16), h: buf.readUInt32BE(20), sig: buf.slice(1, 4).toString() }; }
+const { imgSize: pngSize } = require('./gif-decode.js'); // v14: PNG or GIF
 const dist = (a, b) => Math.hypot(a.r - b.r, a.g - b.g, a.b - b.b);
 const hex = (h) => ({ r: parseInt(h.slice(1, 3), 16), g: parseInt(h.slice(3, 5), 16), b: parseInt(h.slice(5, 7), 16) });
 
@@ -55,6 +55,7 @@ function drawTestImage(w, h, kind, mime, COL) {
 (async () => {
   const browser = await chromium.launch();
   const context = await browser.newContext({ viewport: { width: 405, height: 720 }, deviceScaleFactor: 2, hasTouch: true, acceptDownloads: true });
+  await context.addInitScript(() => { Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true }); }); // v14: as a browser without the save dialog (iPhone / Android / Safari / headless)
   const page = await context.newPage();
   const errors = [], requests = [];
   page.on('pageerror', e => errors.push(String(e)));
@@ -234,11 +235,12 @@ function drawTestImage(w, h, kind, mime, COL) {
   await page.click('.tab[data-mode="charm"]'); V = await page.evaluate(() => window.__app.view()); // v11: panel height differs per tab
 
   console.log('== F5. export (v5): the screen as seen, 1080x1920 ==');
-  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 10000 }), page.click('#btnExport')]); // v10: 画像にする (no share in headless -> download)
-  const dlPath = path.join(OUT, 'photo-export-1080x1920-a.png');
+  let want = (await page.evaluate(() => TreeCore.exportAnimates(window.__app.state())) ? 'GIF' : 'PNG'); // v14
+  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), page.click('#btnExport')]); // v10: 画像にする (no share in headless -> download)
+  const dlPath = path.join(OUT, 'photo-export-1080x1920-a.' + want.toLowerCase());
   await dl.saveAs(dlPath);
   let sz = pngSize(fs.readFileSync(dlPath));
-  check('v5: 画像にする → PNG 1080x1920 (v4: photo ratio 1920x1440)', sz.sig === 'PNG' && sz.w === 1080 && sz.h === 1920, `${sz.w}x${sz.h}`);
+  check(`v5: 画像にする → ${want} 1080x1920 (v4: photo ratio 1920x1440; v14: snow falls in photo mode → GIF)`, want === 'GIF' && sz.sig === want && sz.w === 1080 && sz.h === 1920, `${sz.w}x${sz.h}`);
   await page.waitForSelector('#previewModal.show');
   const pinfo = await page.textContent('#previewInfo');
   check('preview shows the size', pinfo.includes('1080×1920'), pinfo);
@@ -304,18 +306,19 @@ function drawTestImage(w, h, kind, mime, COL) {
   // v10: 「confirm button label restored for other dialogs」 removed — 全消し is gone, photo replacement is the only dialog
   await page.click('.tile[data-type="star"]'); await tap(270, 200);
   await page.click('.tile[data-type="bell"]'); await tap(120, 500);
-  const [dl2] = await Promise.all([page.waitForEvent('download', { timeout: 10000 }), page.click('#btnExport')]);
-  const dl2Path = path.join(OUT, 'photo-export-1080x1920-b.png'); await dl2.saveAs(dl2Path);
+  want = (await page.evaluate(() => TreeCore.exportAnimates(window.__app.state())) ? 'GIF' : 'PNG');
+  const [dl2] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), page.click('#btnExport')]);
+  const dl2Path = path.join(OUT, 'photo-export-1080x1920-b.' + want.toLowerCase()); await dl2.saveAs(dl2Path);
   sz = pngSize(fs.readFileSync(dl2Path));
-  check('v5: portrait photo export → 1080x1920 too (v4: 1440x1920)', sz.w === 1080 && sz.h === 1920, `${sz.w}x${sz.h}`);
+  check(`v5: portrait photo export → 1080x1920 ${want} too (v4: 1440x1920)`, sz.sig === want && sz.w === 1080 && sz.h === 1920, `${sz.w}x${sz.h}`);
   await page.waitForSelector('#previewModal.show'); await page.click('#pvClose');
   // share flow unchanged (stubbed Web Share Level 2)
   await page.evaluate(() => { window.__shared = null; navigator.canShare = (d) => !!(d && d.files && d.files.length);
     navigator.share = (d) => { window.__shared = { n: d.files.length, type: d.files[0].type, size: d.files[0].size }; return Promise.resolve(); }; });
   await page.click('#btnExport');
-  await page.waitForFunction(() => window.__shared, null, { timeout: 10000 }).catch(() => {});
+  await page.waitForFunction(() => window.__shared, null, { timeout: 30000 }).catch(() => {});
   const shared = await page.evaluate(() => window.__shared);
-  check('画像にする passes the photo PNG to navigator.share (stubbed)', shared && shared.n === 1 && shared.type === 'image/png' && shared.size > 10000, JSON.stringify(shared));
+  check(`画像にする passes the photo ${want} to navigator.share (stubbed)`, shared && shared.n === 1 && shared.type === 'image/' + want.toLowerCase() && shared.size > 10000, JSON.stringify(shared));
 
   console.log('== F9. undecodable file (HEIC-like) ==');
   await openTargets(); await choose(PHOTO_BTN, fileBad); // v10: via the target screen
@@ -410,16 +413,17 @@ function drawTestImage(w, h, kind, mime, COL) {
   await page.click('.tab[data-mode="charm"]'); V = await page.evaluate(() => window.__app.view()); // v11: panel height differs per tab
   s = await st();
   check('v5: transparent photo decorated (6 charms, 2 wires) and lit', s.charms.length === 6 && s.wires.length === 2 && s.lit === true, `${s.charms.length}/${s.wires.length}/${s.lit}`);
-  const [dl3] = await Promise.all([page.waitForEvent('download', { timeout: 10000 }), page.click('#btnExport')]);
-  const dl3Path = path.join(OUT, 'photo-v5-export-transparent-1080x1920.png'); await dl3.saveAs(dl3Path);
+  want = (await page.evaluate(() => TreeCore.exportAnimates(window.__app.state())) ? 'GIF' : 'PNG');
+  const [dl3] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), page.click('#btnExport')]);
+  const dl3Path = path.join(OUT, 'photo-v5-export-transparent-1080x1920.' + want.toLowerCase()); await dl3.saveAs(dl3Path);
   sz = pngSize(fs.readFileSync(dl3Path));
   await page.waitForSelector('#previewModal.show'); await page.click('#pvClose');
   const E = (p) => [Math.round(p[0] * 2), Math.round(p[1] * 2)];
   const c0 = s.charms[0];
   const ex3 = await exportPx([E(tPts.clear1), E(tPts.clear3), E(tPts.disc), E(tPts.bar), [Math.round(c0.x * 2), Math.round(c0.y * 2)], [540, 60]]);
   const r3 = [await bgRef(tPts.clear1[0], tPts.clear1[1], 2), await bgRef(tPts.clear3[0], tPts.clear3[1], 2), await bgRef(c0.x, c0.y, 2), await bgRef(270, 30, 2)];
-  check('v5 NEW: export PNG 1080x1920 = snowscape (through transparency + margins) + photo + decorations',
-    sz.w === 1080 && sz.h === 1920 && dist(ex3.px[0], r3[0]) < 12 && dist(ex3.px[1], r3[1]) < 12 && dist(ex3.px[5], r3[3]) < 12 &&
+  check(`v5 NEW: export ${want} 1080x1920 = snowscape (through transparency + margins) + photo + decorations`,
+    sz.sig === want && sz.w === 1080 && sz.h === 1920 && dist(ex3.px[0], r3[0]) < 12 && dist(ex3.px[1], r3[1]) < 12 && dist(ex3.px[5], r3[3]) < 12 &&
     dist(ex3.px[2], hex('#e02020')) < 30 && dist(ex3.px[3], hex('#20a040')) < 30 && dist(ex3.px[4], r3[2]) > 60,
     `${sz.w}x${sz.h} ` + JSON.stringify(ex3.px));
   const wmT = await wmDiff();

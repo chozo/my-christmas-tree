@@ -7,7 +7,7 @@
 'use strict';
 const path = require('path');
 const fs = require('fs');
-const { chromium } = require(path.join(__dirname, '..', '..', 'tools', 'node_modules', 'playwright'));
+const { chromium } = require(require('./pw-resolve.js'));
 
 const ROOT = path.join(__dirname, '..');
 const URL = 'file://' + path.join(ROOT, 'index.html');
@@ -19,12 +19,13 @@ function check(name, cond, extra) {
   if (cond) { pass++; console.log('  ok  ' + name + (extra ? '  (' + extra + ')' : '')); }
   else { fail++; console.log('  NG  ' + name + (extra ? '  (' + extra + ')' : '')); }
 }
-function pngSize(buf) { return { w: buf.readUInt32BE(16), h: buf.readUInt32BE(20), sig: buf.slice(1, 4).toString() }; }
+const { imgSize: pngSize } = require('./gif-decode.js'); // v14: PNG or GIF
 const r1 = (v) => Math.round(v * 10) / 10;
 
 (async () => {
   const browser = await chromium.launch();
   const context = await browser.newContext({ viewport: { width: 405, height: 720 }, deviceScaleFactor: 2, hasTouch: true, acceptDownloads: true });
+  await context.addInitScript(() => { Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true }); }); // v14: as a browser without the save dialog (iPhone / Android / Safari / headless)
   const page = await context.newPage();
   const errors = [], requests = [];
   page.on('pageerror', e => errors.push(String(e)));
@@ -76,7 +77,7 @@ const r1 = (v) => Math.round(v * 10) / 10;
   console.log('== U1. decorating screen at 405x720: measured sizes ==');
   await start();
   const tabs = await measure('.tab'), acts = await measure('.act'), tops = await measure('#btnBack');
-  check('tabs: exactly 2 visible in tree mode, 「かざる」「でんきせん」', tabs.length === 2 && tabs.map(t => t.text).join('|') === 'かざる|でんきせん', tabs.map(t => t.text).join(' / '));
+  check('tabs: exactly 2 visible in tree mode, 「チャーム」「イルミネーション」 (v14 rename), names not cut off', tabs.length === 2 && tabs.map(t => t.text).join('|') === 'チャーム|イルミネーション' && (await page.$$eval('.tab', ts => ts.filter(t => t.offsetParent).every(t => t.scrollWidth <= t.clientWidth + 0.5))), tabs.map(t => t.text).join(' / '));
   check('tabs: height >= 52px and text >= 18px', tabs.every(t => t.h >= 52 && t.fs >= 18), tabs.map(t => `${t.text} ${r1(t.h)}px/${t.fs}px`).join(', '));
   check('bottom: exactly 3 buttons 「点灯 ON」「もどす」「画像にする」', acts.length === 3 && acts.map(a => a.text).join('|') === '点灯 ON|もどす|画像にする', acts.map(a => a.text).join(' / '));
   check('bottom buttons: height >= 52px and text >= 18px', acts.every(a => a.h >= 52 && a.fs >= 18), acts.map(a => `${a.text} ${r1(a.h)}px/${a.fs}px`).join(', '));
@@ -114,7 +115,6 @@ const r1 = (v) => Math.round(v * 10) / 10;
       size: vis('#sizeSeg, [data-size]') || /(^|\n)\s*小\s*\n?\s*中\s*\n?\s*大/.test(txt),
       blink: vis('#btnBlink') || /常灯|ゆっくり点滅|キラキラ|点滅/.test(txt),
       snow: vis('#btnSnow') || /雪 ON|雪 OFF/.test(txt),
-      bgm: vis('#btnBgm') || txt.includes('♪'),
       erase: vis('.tab[data-mode="erase"]') || /消す・直す|消したものを戻す|線を1本戻す/.test(txt),
       saveShare: vis('#btnSave, #btnShare, #pvShare') || [...document.querySelectorAll('#panel button, #btnBack')].some(b => /^(保存|共有)$/.test(b.innerText.trim())),
       clearAll: vis('#btnClearAll, #btnClearWires') || /全消し/.test(txt),
@@ -125,7 +125,7 @@ const r1 = (v) => Math.round(v * 10) / 10;
   check('no size selection (小/中/大)', !gone.size);
   check('no blink mode button', !gone.blink);
   check('no snow button', !gone.snow);
-  check('no ♪ button', !gone.bgm);
+  check('v15: one small ♪ button (the BGM switch is back by user request)', (await page.$$eval('#btnBgm', bs => bs.filter(b => b.offsetParent).length)) === 1);
   check('no 消す・直す tab (nor its buttons)', !gone.erase);
   check('no separate 保存 / 共有 buttons (one 画像にする)', !gone.saveShare);
   check('no 全消し, no 隠す, no 写真を変える', !gone.clearAll && !gone.hide && !gone.photoBtn, JSON.stringify(gone));
@@ -212,21 +212,22 @@ const r1 = (v) => Math.round(v * 10) / 10;
 
   console.log('== U6. 画像にする ==');
   const n0 = await page.evaluate(() => window.__app.exportCount());
-  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 10000 }), page.click('#btnExport')]);
-  const p = path.join(OUT, 'ux-v10-export-1080x1920.png'); await dl.saveAs(p);
+  const want = (await page.evaluate(() => TreeCore.exportAnimates(window.__app.state())) ? 'GIF' : 'PNG'); // v14
+  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), page.click('#btnExport')]);
+  const p = path.join(OUT, 'ux-v10-export-1080x1920.' + want.toLowerCase()); await dl.saveAs(p);
   const sz = pngSize(fs.readFileSync(p));
   await page.waitForSelector('#previewModal.show');
-  const pv = await page.evaluate(() => ({ info: document.getElementById('previewInfo').textContent, btns: [...document.querySelectorAll('#previewModal button')].map(b => b.innerText.trim()) }));
-  check('画像にする → (headless: no Web Share) PNG 1080x1920 downloaded + preview', sz.sig === 'PNG' && sz.w === 1080 && sz.h === 1920 && (await page.evaluate(() => window.__app.exportCount())) === n0 + 1,
+  const pv = await page.evaluate(() => ({ info: document.getElementById('previewInfo').textContent, btns: [...document.querySelectorAll('#previewModal button')].filter(b => getComputedStyle(b).display !== 'none').map(b => b.innerText.trim()) }));
+  check(`画像にする → (headless: no Web Share) ${want} 1080x1920 downloaded + preview`, sz.sig === want && sz.w === 1080 && sz.h === 1920 && (await page.evaluate(() => window.__app.exportCount())) === n0 + 1,
     `${sz.w}x${sz.h}; ${pv.info}`);
-  check('preview has no separate 共有 button (only もう一度保存 / 閉じる)', pv.btns.join('|') === 'もう一度保存|閉じる', pv.btns.join(' / '));
+  check('preview has no separate 共有 button and no もう一度保存 (only 閉じる)', pv.btns.join('|') === '閉じる', pv.btns.join(' / '));
   await page.click('#pvClose');
   await page.evaluate(() => { window.__shared = null; navigator.canShare = (d) => !!(d && d.files && d.files.length);
     navigator.share = (d) => { window.__shared = { n: d.files.length, type: d.files[0].type, size: d.files[0].size }; return Promise.resolve(); }; });
   await page.click('#btnExport');
-  await page.waitForFunction(() => window.__shared, null, { timeout: 10000 }).catch(() => {});
+  await page.waitForFunction(() => window.__shared, null, { timeout: 30000 }).catch(() => {});
   const shared = await page.evaluate(() => window.__shared);
-  check('with (stubbed) Web Share: 画像にする passes the PNG file to navigator.share', shared && shared.n === 1 && shared.type === 'image/png' && shared.size > 10000, JSON.stringify(shared));
+  check(`with (stubbed) Web Share: 画像にする passes the ${want} file to navigator.share`, shared && shared.n === 1 && shared.type === 'image/' + want.toLowerCase() && shared.size > 10000, JSON.stringify(shared));
 
   console.log('== U7. photo target: 「写真を動かす」 is the 3rd tab; sizes hold ==');
   const img = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 800; c.height = 600; const g = c.getContext('2d'); g.fillStyle = '#2a7fd8'; g.fillRect(0, 0, 800, 600); return c.toDataURL('image/png'); });
@@ -236,7 +237,7 @@ const r1 = (v) => Math.round(v * 10) / 10;
   await page.waitForFunction(() => !document.getElementById('tgGo').disabled, null, { timeout: 5000 });
   await page.click('#tgGo'); await page.waitForFunction(() => !window.__app.targetsOpen()); await page.waitForTimeout(150);
   const tabs3 = await measure('.tab');
-  check('photo target: 3 tabs 「かざる」「でんきせん」「写真を動かす」, each >= 52px / 18px', tabs3.length === 3 && tabs3.map(t => t.text).join('|') === 'かざる|でんきせん|写真を動かす' && tabs3.every(t => t.h >= 52 && t.fs >= 18),
+  check('photo target: 3 tabs 「チャーム」「イルミネーション」「写真を動かす」, each >= 52px / 18px, names not cut off', tabs3.length === 3 && tabs3.map(t => t.text).join('|') === 'チャーム|イルミネーション|写真を動かす' && tabs3.every(t => t.h >= 52 && t.fs >= 18) && (await page.$$eval('.tab', ts => ts.filter(t => t.offsetParent).every(t => t.scrollWidth <= t.clientWidth + 0.5))),
     tabs3.map(t => `${t.text} ${r1(t.h)}px/${t.fs}px`).join(', '));
   await page.click('.tab[data-mode="photo"]'); V = await page.evaluate(() => window.__app.view()); // v11: panel height differs per tab
   const pb = await measure('#box-photo button');

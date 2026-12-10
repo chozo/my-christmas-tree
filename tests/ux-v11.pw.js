@@ -8,7 +8,7 @@
 'use strict';
 const path = require('path');
 const fs = require('fs');
-const { chromium } = require(path.join(__dirname, '..', '..', 'tools', 'node_modules', 'playwright'));
+const { chromium } = require(require('./pw-resolve.js'));
 
 const ROOT = path.join(__dirname, '..');
 const URL11 = 'file://' + path.join(ROOT, 'index.html');
@@ -31,6 +31,7 @@ const PLAN = [['topstar', 270, 96], ['ball', 232, 262], ['ball', 322, 380], ['ba
 
 async function openApp(browser, url, vp, errors) {
   const context = await browser.newContext({ viewport: vp, deviceScaleFactor: 2, hasTouch: true });
+  await context.addInitScript(() => { Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true }); }); // v14: as a browser without the save dialog (iPhone / Android / Safari / headless)
   const page = await context.newPage();
   if (errors) {
     page.on('pageerror', e => errors.push(String(e)));
@@ -164,81 +165,85 @@ const pxAt = (page, x, y) => page.evaluate(([x, y]) => {
   check('…while a newly placed ball in the same tree is the fixed red', ns.charms.length === 3 && ns.charms[2].color === 'red' && ns.charms[0].color === 'pink');
   await p2.context().close();
 
-  console.log('== V3. panel height per tab; scene scale vs v10 (measured) ==');
-  const v10page = await openApp(browser, URL10, { width: 405, height: 720 }, null);
-  await start(v10page);
-  const m = { v10: {}, v11: {} };
-  for (const [name, pg] of [['v10', v10page], ['v11', page]]) {
-    for (const t of TARGETS) {
-      await chooseTarget(pg, t);
-      await pg.click('.tab[data-mode="charm"]'); await pg.waitForTimeout(60);
-      const c = await viewInfo(pg, t);
-      await pg.click('.tab[data-mode="wire"]'); await pg.waitForTimeout(60);
-      const w = await viewInfo(pg, t);
-      m[name][t] = { charm: c, wire: w };
+  if (fs.existsSync(path.join(ROOT, 'v10_backup', 'index.html'))) {
+    console.log('== V3. panel height per tab; scene scale vs v10 (measured) ==');
+    const v10page = await openApp(browser, URL10, { width: 405, height: 720 }, null);
+    await start(v10page);
+    const m = { v10: {}, v11: {} };
+    for (const [name, pg] of [['v10', v10page], ['v11', page]]) {
+      for (const t of TARGETS) {
+        await chooseTarget(pg, t);
+        await pg.click('.tab[data-mode="charm"]'); await pg.waitForTimeout(60);
+        const c = await viewInfo(pg, t);
+        await pg.click('.tab[data-mode="wire"]'); await pg.waitForTimeout(60);
+        const w = await viewInfo(pg, t);
+        m[name][t] = { charm: c, wire: w };
+      }
+      await chooseTarget(pg, 'classic'); await pg.click('.tab[data-mode="charm"]');
     }
-    await chooseTarget(pg, 'classic'); await pg.click('.tab[data-mode="charm"]');
-  }
-  const c10 = m.v10.classic.charm, c11 = m.v11.classic.charm, w11 = m.v11.classic.wire;
-  console.log(`  (info) 405x720 panel: v10 ${c10.panel}px (both tabs) → v11 かざる ${c11.panel}px / でんきせん ${w11.panel}px`);
-  check('かざる panel is lower than v10 by at least one tile row (v11: 61px; v12 also drops the hint row)', c10.panel - c11.panel >= 50, `${c10.panel} → ${c11.panel}px (−${c10.panel - c11.panel})`);
-  const fitBox = await page.evaluate(() => ['box-charm', 'box-wire'].map(id => {
-    const b = document.getElementById(id); b.style.display = 'block'; const r = b.getBoundingClientRect();
-    const last = Math.max(...[...b.children].map(e => e.getBoundingClientRect().bottom)); b.style.display = ''; return { id, h: r.height, gap: r.bottom - last };
-  }));
-  await page.click('.tab[data-mode="charm"]');
-  check('each tab box is as tall as its content (no empty space below the last row > 12px)', fitBox.every(b => b.gap <= 12), fitBox.map(b => `${b.id} ${r1(b.h)}px gap ${r1(b.gap)}`).join(', '));
-  for (const t of TARGETS) {
-    const a = m.v10[t].charm, b = m.v11[t].charm, bw = m.v11[t].wire;
-    check(`${t}: scene bigger than v10 while decorating (かざる ${r3(a.ratio)}× → ${r3(b.ratio)}×, でんきせん ${r3(bw.ratio)}×)`, b.ratio > a.ratio + 0.05 && bw.ratio > a.ratio + 0.05);
-    check(`${t}: whole target still between the top (v12: screen top) and the panel, both tabs`, [b, bw].every(v => v.boxTop >= v.top - 0.5 && v.boxBot <= v.free + 0.5 && v.ratio <= 1 + 1e-9),
-      `かざる ${r1(b.boxTop)}..${r1(b.boxBot)} in ${b.top}..${b.free}; でんきせん ${r1(bw.boxTop)}..${r1(bw.boxBot)} in ${bw.top}..${bw.free}`);
-  }
-  check('as large as possible: the target box fills the free height (fit by height, < 1px slack)', Math.abs((c11.boxBot - c11.boxTop) - (c11.free - c11.top)) < 1,
-    `${r1(c11.boxBot - c11.boxTop)} of ${c11.free - c11.top}px`);
+    const c10 = m.v10.classic.charm, c11 = m.v11.classic.charm, w11 = m.v11.classic.wire;
+    console.log(`  (info) 405x720 panel: v10 ${c10.panel}px (both tabs) → v11 かざる ${c11.panel}px / でんきせん ${w11.panel}px`);
+    check('かざる panel is lower than v10 by at least one tile row (v11: 61px; v12 also drops the hint row)', c10.panel - c11.panel >= 50, `${c10.panel} → ${c11.panel}px (−${c10.panel - c11.panel})`);
+    const fitBox = await page.evaluate(() => ['box-charm', 'box-wire'].map(id => {
+      const b = document.getElementById(id); b.style.display = 'block'; const r = b.getBoundingClientRect();
+      const last = Math.max(...[...b.children].map(e => e.getBoundingClientRect().bottom)); b.style.display = ''; return { id, h: r.height, gap: r.bottom - last };
+    }));
+    await page.click('.tab[data-mode="charm"]');
+    check('each tab box is as tall as its content (no empty space below the last row > 12px)', fitBox.every(b => b.gap <= 12), fitBox.map(b => `${b.id} ${r1(b.h)}px gap ${r1(b.gap)}`).join(', '));
+    for (const t of TARGETS) {
+      const a = m.v10[t].charm, b = m.v11[t].charm, bw = m.v11[t].wire;
+      check(`${t}: scene bigger than v10 while decorating (かざる ${r3(a.ratio)}× → ${r3(b.ratio)}×, でんきせん ${r3(bw.ratio)}×)`, b.ratio > a.ratio + 0.05 && bw.ratio > a.ratio + 0.05);
+      check(`${t}: whole target still between the top (v12: screen top) and the panel, both tabs`, [b, bw].every(v => v.boxTop >= v.top - 0.5 && v.boxBot <= v.free + 0.5 && v.ratio <= 1 + 1e-9),
+        `かざる ${r1(b.boxTop)}..${r1(b.boxBot)} in ${b.top}..${b.free}; でんきせん ${r1(bw.boxTop)}..${r1(bw.boxBot)} in ${bw.top}..${bw.free}`);
+    }
+    check('as large as possible: the target box fills the free height (fit by height, < 1px slack)', Math.abs((c11.boxBot - c11.boxTop) - (c11.free - c11.top)) < 1,
+      `${r1(c11.boxBot - c11.boxTop)} of ${c11.free - c11.top}px`);
 
-  console.log('== V4. screenshots: new かざる tab, v10 / v11 side by side ==');
-  // clear the V2 charms, then put the same plan on both versions
-  await page.evaluate(() => { const s = window.__app.state(); s.charms.length = 0; s.wires.length = 0; });
-  await decorate(page); await decorate(v10page);
-  await page.waitForTimeout(400);
-  const shot11 = path.join(OUT, 'ux-v11-01-kazaru.png');
-  await page.screenshot({ path: shot11 }); console.log('  [shot] screenshots/ux-v11-01-kazaru.png');
-  const buf10 = await v10page.screenshot(), buf11 = fs.readFileSync(shot11);
-  const cmp = await browser.newPage({ viewport: { width: 860, height: 800 } });
-  await cmp.setContent(`<body style="margin:0;background:#222;font:600 18px system-ui,sans-serif;color:#fff;display:flex;gap:20px;padding:10px">
-    <div><div style="height:30px">v10（約${r3(c10.ratio)}倍）</div><img style="width:405px" src="data:image/png;base64,${buf10.toString('base64')}"></div>
-    <div><div style="height:30px">現行 index.html（約${r3(c11.ratio)}倍）</div><img style="width:405px" src="data:image/png;base64,${buf11.toString('base64')}"></div></body>`);
-  await cmp.waitForTimeout(200);
-  await cmp.screenshot({ path: path.join(OUT, 'ux-v11-02-compare-v10.png') }); console.log('  [shot] screenshots/ux-v11-02-compare-v10.png');
-  await cmp.close();
-  const s11 = await page.evaluate(() => window.__app.state().charms.length), s10 = await v10page.evaluate(() => window.__app.state().charms.length);
-  check('screenshots show the same 15 decorations in v10 and v11', s11 === 15 && s10 === 15, `v10 ${s10}, v11 ${s11}`);
+    console.log('== V4. screenshots: new かざる tab, v10 / v11 side by side ==');
+    // clear the V2 charms, then put the same plan on both versions
+    await page.evaluate(() => { const s = window.__app.state(); s.charms.length = 0; s.wires.length = 0; });
+    await decorate(page); await decorate(v10page);
+    await page.waitForTimeout(400);
+    const shot11 = path.join(OUT, 'ux-v11-01-kazaru.png');
+    await page.screenshot({ path: shot11 }); console.log('  [shot] screenshots/ux-v11-01-kazaru.png');
+    const buf10 = await v10page.screenshot(), buf11 = fs.readFileSync(shot11);
+    const cmp = await browser.newPage({ viewport: { width: 860, height: 800 } });
+    await cmp.setContent(`<body style="margin:0;background:#222;font:600 18px system-ui,sans-serif;color:#fff;display:flex;gap:20px;padding:10px">
+      <div><div style="height:30px">v10（約${r3(c10.ratio)}倍）</div><img style="width:405px" src="data:image/png;base64,${buf10.toString('base64')}"></div>
+      <div><div style="height:30px">現行 index.html（約${r3(c11.ratio)}倍）</div><img style="width:405px" src="data:image/png;base64,${buf11.toString('base64')}"></div></body>`);
+    await cmp.waitForTimeout(200);
+    await cmp.screenshot({ path: path.join(OUT, 'ux-v11-02-compare-v10.png') }); console.log('  [shot] screenshots/ux-v11-02-compare-v10.png');
+    await cmp.close();
+    const s11 = await page.evaluate(() => window.__app.state().charms.length), s10 = await v10page.evaluate(() => window.__app.state().charms.length);
+    check('screenshots show the same 15 decorations in v10 and v11', s11 === 15 && s10 === 15, `v10 ${s10}, v11 ${s11}`);
 
-  console.log('== V5. narrower phone (360x640) and photo target ==');
-  await page.setViewportSize({ width: 360, height: 640 }); await page.waitForTimeout(300);
-  await v10page.setViewportSize({ width: 360, height: 640 }); await v10page.waitForTimeout(300);
-  const n11 = await viewInfo(page), n10 = await viewInfo(v10page);
-  const nt = await page.evaluate(() => { const r = [...document.querySelectorAll('.tile')].map(t => t.getBoundingClientRect()); return { w: Math.min(...r.map(x => x.width)), h: Math.min(...r.map(x => x.height)), rows: new Set(r.map(x => Math.round(x.top))).size }; });
-  check(`360x640: scene bigger than v10 (${r3(n10.ratio)}× → ${r3(n11.ratio)}×), tree fully visible`, n11.ratio > n10.ratio + 0.05 && n11.boxTop >= n11.top - 0.5 && n11.boxBot <= n11.free + 0.5);
-  check('360x640: tiles still one row and >= 64px wide (v10: 57px there)', nt.rows === 1 && nt.w >= 64 && nt.h >= 66, `${r1(nt.w)}x${r1(nt.h)}px`);
-  await page.setViewportSize({ width: 405, height: 720 }); await page.waitForTimeout(300);
-  // photo target: 写真を動かす tab also follows its content
-  const img = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 600; c.height = 800; const g = c.getContext('2d'); g.fillStyle = '#2a7fd8'; g.fillRect(0, 0, 600, 800); return c.toDataURL('image/png'); });
-  await page.click('#btnBack'); await page.waitForFunction(() => window.__app.targetsOpen());
-  const [fc] = await Promise.all([page.waitForEvent('filechooser', { timeout: 5000 }), page.click('.tgBtn[data-target="photo"]')]);
-  await fc.setFiles({ name: 'p.png', mimeType: 'image/png', buffer: Buffer.from(img.split(',')[1], 'base64') });
-  await page.waitForFunction(() => !document.getElementById('tgGo').disabled, null, { timeout: 5000 });
-  await page.click('#tgGo'); await page.waitForFunction(() => !window.__app.targetsOpen()); await page.waitForTimeout(150);
-  // v10 reference for the photo target, at 405x720 (v10's fixed 327px panel with the same fit rule)
-  await v10page.setViewportSize({ width: 405, height: 720 }); await v10page.waitForTimeout(300);
-  const ph10 = await v10page.evaluate(() => { const st = document.getElementById('stage'), base = st.clientWidth / 540;
-    return TreeCore.fitView(st.clientWidth, document.getElementById('top').offsetHeight, st.clientHeight - document.getElementById('panel').offsetHeight, TreeCore.targetViewBox('photo')).s / base; });
-  const ph = {};
-  for (const mode of ['charm', 'wire', 'photo']) { await page.click(`.tab[data-mode="${mode}"]`); await page.waitForTimeout(60); ph[mode] = await viewInfo(page, 'photo'); }
-  const pfit = await page.evaluate(() => { const p = document.getElementById('panel'); return p.scrollHeight <= p.clientHeight; });
-  check(`photo target: every tab bigger than v10 (${r3(ph10)}×), panel never scrolls`,
-    Object.values(ph).every(v => v.ratio > ph10 + 0.05) && pfit, Object.entries(ph).map(([k, v]) => `${k} ${r3(v.ratio)}× panel ${v.panel}px`).join(', '));
+    console.log('== V5. narrower phone (360x640) and photo target ==');
+    await page.setViewportSize({ width: 360, height: 640 }); await page.waitForTimeout(300);
+    await v10page.setViewportSize({ width: 360, height: 640 }); await v10page.waitForTimeout(300);
+    const n11 = await viewInfo(page), n10 = await viewInfo(v10page);
+    const nt = await page.evaluate(() => { const r = [...document.querySelectorAll('.tile')].map(t => t.getBoundingClientRect()); return { w: Math.min(...r.map(x => x.width)), h: Math.min(...r.map(x => x.height)), rows: new Set(r.map(x => Math.round(x.top))).size }; });
+    check(`360x640: scene bigger than v10 (${r3(n10.ratio)}× → ${r3(n11.ratio)}×), tree fully visible`, n11.ratio > n10.ratio + 0.05 && n11.boxTop >= n11.top - 0.5 && n11.boxBot <= n11.free + 0.5);
+    check('360x640: tiles still one row and >= 64px wide (v10: 57px there)', nt.rows === 1 && nt.w >= 64 && nt.h >= 66, `${r1(nt.w)}x${r1(nt.h)}px`);
+    await page.setViewportSize({ width: 405, height: 720 }); await page.waitForTimeout(300);
+    // photo target: 写真を動かす tab also follows its content
+    const img = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 600; c.height = 800; const g = c.getContext('2d'); g.fillStyle = '#2a7fd8'; g.fillRect(0, 0, 600, 800); return c.toDataURL('image/png'); });
+    await page.click('#btnBack'); await page.waitForFunction(() => window.__app.targetsOpen());
+    const [fc] = await Promise.all([page.waitForEvent('filechooser', { timeout: 5000 }), page.click('.tgBtn[data-target="photo"]')]);
+    await fc.setFiles({ name: 'p.png', mimeType: 'image/png', buffer: Buffer.from(img.split(',')[1], 'base64') });
+    await page.waitForFunction(() => !document.getElementById('tgGo').disabled, null, { timeout: 5000 });
+    await page.click('#tgGo'); await page.waitForFunction(() => !window.__app.targetsOpen()); await page.waitForTimeout(150);
+    // v10 reference for the photo target, at 405x720 (v10's fixed 327px panel with the same fit rule)
+    await v10page.setViewportSize({ width: 405, height: 720 }); await v10page.waitForTimeout(300);
+    const ph10 = await v10page.evaluate(() => { const st = document.getElementById('stage'), base = st.clientWidth / 540;
+      return TreeCore.fitView(st.clientWidth, document.getElementById('top').offsetHeight, st.clientHeight - document.getElementById('panel').offsetHeight, TreeCore.targetViewBox('photo')).s / base; });
+    const ph = {};
+    for (const mode of ['charm', 'wire', 'photo']) { await page.click(`.tab[data-mode="${mode}"]`); await page.waitForTimeout(60); ph[mode] = await viewInfo(page, 'photo'); }
+    const pfit = await page.evaluate(() => { const p = document.getElementById('panel'); return p.scrollHeight <= p.clientHeight; });
+    check(`photo target: every tab bigger than v10 (${r3(ph10)}×), panel never scrolls`,
+      Object.values(ph).every(v => v.ratio > ph10 + 0.05) && pfit, Object.entries(ph).map(([k, v]) => `${k} ${r3(v.ratio)}× panel ${v.panel}px`).join(', '));
+  } else {
+    console.log('  SKIP V3-V5: v10_backup/index.html が無いため v10 との比較を省略');
+  }
 
   console.log('== V6. hygiene ==');
   check('console errors 0 (and no network requests)', errors.length === 0, errors.join(' | '));

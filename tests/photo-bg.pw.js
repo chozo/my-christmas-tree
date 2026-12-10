@@ -11,7 +11,7 @@
 'use strict';
 const path = require('path');
 const fs = require('fs');
-const { chromium } = require(path.join(__dirname, '..', '..', 'tools', 'node_modules', 'playwright'));
+const { chromium } = require(require('./pw-resolve.js'));
 
 const ROOT = path.join(__dirname, '..');
 const URL = 'file://' + path.join(ROOT, 'index.html');
@@ -23,13 +23,14 @@ function check(name, cond, extra) {
   if (cond) { pass++; console.log('  ok  ' + name + (extra ? '  (' + extra + ')' : '')); }
   else { fail++; console.log('  NG  ' + name + (extra ? '  (' + extra + ')' : '')); }
 }
-function pngSize(buf) { return { w: buf.readUInt32BE(16), h: buf.readUInt32BE(20) }; }
+const { imgSize: pngSize } = require('./gif-decode.js'); // v14: PNG or GIF
 const dist = (a, b) => Math.hypot(a.r - b.r, a.g - b.g, a.b - b.b);
 const rgb = (c) => `${c.r},${c.g},${c.b}`;
 
 (async () => {
   const browser = await chromium.launch();
   const context = await browser.newContext({ viewport: { width: 405, height: 720 }, deviceScaleFactor: 2, hasTouch: true, acceptDownloads: true });
+  await context.addInitScript(() => { Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true }); }); // v14: as a browser without the save dialog (iPhone / Android / Safari / headless)
   const page = await context.newPage();
   const errors = [], requests = [];
   page.on('pageerror', e => errors.push(String(e)));
@@ -219,13 +220,14 @@ const rgb = (c) => `${c.r},${c.g},${c.b}`;
     if (steps) await bgStep(steps);
     check(`背景 = ${name}`, (await st()).photoBg === bg && (await label()) === '背景：' + name);
     if (bg !== 'snow') await shot(`photo-v7-0${bg === 'night' ? 3 : 4}-${bg}-decorated-lit.png`);
-    const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 10000 }), page.click('#btnExport')]); // v10: 画像にする
-    const dlPath = path.join(OUT, `photo-v7-export-${bg}-1080x1920.png`); await dl.saveAs(dlPath);
+    const want = (await page.evaluate(() => TreeCore.exportAnimates(window.__app.state())) ? 'GIF' : 'PNG'); // v14: photo backgrounds are outdoor = snow → GIF
+    const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), page.click('#btnExport')]); // v10: 画像にする
+    const dlPath = path.join(OUT, `photo-v7-export-${bg}-1080x1920.${want.toLowerCase()}`); await dl.saveAs(dlPath);
     const sz = pngSize(fs.readFileSync(dlPath));
     await page.waitForSelector('#previewModal.show'); await page.click('#pvClose');
     const ex = await exportPx(exPts.map(E)), exRef = await ref(bg, exPts, 2);
-    check(`${name} export: 1080x1920 PNG; transparent parts and margin = the ${name} background`,
-      sz.w === 1080 && sz.h === 1920 && ex.px.every((p, i) => dist(p, exRef[i]) < 12), `${sz.w}x${sz.h} ` + ex.px.map(rgb).join(' / ') + ' ref ' + exRef.map(rgb).join(' / '));
+    check(`${name} export: 1080x1920 ${want} (v14: snow falls → GIF); transparent parts and margin = the ${name} background`,
+      want === 'GIF' && sz.sig === want && sz.w === 1080 && sz.h === 1920 && ex.px.every((p, i) => dist(p, exRef[i]) < 12), `${sz.w}x${sz.h} ` + ex.px.map(rgb).join(' / ') + ' ref ' + exRef.map(rgb).join(' / '));
   }
 
   console.log('== G4. the choice is saved and restored after a reload ==');

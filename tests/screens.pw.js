@@ -4,7 +4,7 @@
 'use strict';
 const path = require('path');
 const fs = require('fs');
-const { chromium } = require(path.join(__dirname, '..', '..', 'tools', 'node_modules', 'playwright'));
+const { chromium } = require(require('./pw-resolve.js'));
 
 const ROOT = path.join(__dirname, '..');
 const URL = 'file://' + path.join(ROOT, 'index.html');
@@ -16,11 +16,12 @@ function check(name, cond, extra) {
   if (cond) { pass++; console.log('  ok  ' + name + (extra ? '  (' + extra + ')' : '')); }
   else { fail++; console.log('  NG  ' + name + (extra ? '  (' + extra + ')' : '')); }
 }
-function pngSize(buf) { return { w: buf.readUInt32BE(16), h: buf.readUInt32BE(20), sig: buf.slice(1, 4).toString() }; }
+const { imgSize: pngSize } = require('./gif-decode.js'); // v14: PNG or GIF
 
 (async () => {
   const browser = await chromium.launch();
   const context = await browser.newContext({ viewport: { width: 405, height: 720 }, deviceScaleFactor: 2, hasTouch: true, acceptDownloads: true });
+  await context.addInitScript(() => { Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true }); }); // v14: as a browser without the save dialog (iPhone / Android / Safari / headless)
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(String(e)));
@@ -192,13 +193,14 @@ function pngSize(buf) { return { w: buf.readUInt32BE(16), h: buf.readUInt32BE(20
 
   console.log('== 8-9. 画像にする (v10: 保存 + 共有 in one button) ==');
   const env = await page.evaluate(() => ({ share: typeof navigator.share, canShare: typeof navigator.canShare }));
-  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 10000 }), page.click('#btnExport')]);
-  const dlPath = path.join(OUT, 'export-1080x1920.png');
+  const want = (await page.evaluate(() => TreeCore.exportAnimates(window.__app.state())) ? 'GIF' : 'PNG'); // v14
+  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), page.click('#btnExport')]);
+  const dlPath = path.join(OUT, 'export-1080x1920.' + want.toLowerCase());
   await dl.saveAs(dlPath);
   const buf = fs.readFileSync(dlPath), sz = pngSize(buf);
   await page.waitForSelector('#previewModal.show');
   const info = await page.textContent('#previewInfo');
-  check('画像にする in headless Chromium (no file share) falls back to a 1080x1920 PNG download', sz.sig === 'PNG' && sz.w === 1080 && sz.h === 1920,
+  check(`画像にする in headless Chromium (no file share) falls back to a 1080x1920 ${want} download`, sz.sig === want && dl.suggestedFilename().endsWith('.' + want.toLowerCase()) && sz.w === 1080 && sz.h === 1920,
     `navigator.share=${env.share}, canShare=${env.canShare}; ${dl.suggestedFilename()} ${sz.w}x${sz.h} ${buf.length}B; "${info}"`);
   await shot('10-save-preview.png');
   await page.click('#pvClose');
@@ -209,9 +211,9 @@ function pngSize(buf) { return { w: buf.readUInt32BE(16), h: buf.readUInt32BE(20
     navigator.share = (d) => { window.__shared = { n: d.files.length, type: d.files[0].type, size: d.files[0].size, name: d.files[0].name, title: d.title }; return Promise.resolve(); };
   });
   await page.click('#btnExport');
-  await page.waitForFunction(() => window.__shared, null, { timeout: 10000 }).catch(() => {}); // v3: poll (was a fixed 1.2 s wait)
+  await page.waitForFunction(() => window.__shared, null, { timeout: 30000 }).catch(() => {}); // v3: poll (was a fixed 1.2 s wait)
   const shared = await page.evaluate(() => window.__shared);
-  check('with (stubbed) navigator.share+canShare, a PNG File is passed to share()', shared && shared.n === 1 && shared.type === 'image/png' && shared.size > 10000, JSON.stringify(shared));
+  check(`with (stubbed) navigator.share+canShare, a ${want} File is passed to share()`, shared && shared.n === 1 && shared.type === 'image/' + want.toLowerCase() && shared.size > 10000, JSON.stringify(shared));
 
   console.log('== 10. delete + もどす (v10: replaces 消す・直す / 全消し) ==');
   await page.click('.tab[data-mode="charm"]'); V = await page.evaluate(() => window.__app.view()); // v11: panel height differs per tab

@@ -244,10 +244,13 @@ test('no "<a href=" anywhere in the JS (or the whole file)', () => {
 });
 test('single file: no external src/href, no @import, no web fonts, no ES modules', () => {
   assert.ok(!/<script[^>]+src=/i.test(html));
-  assert.ok(!/<link[^>]+href=/i.test(html));
+  // v15: the only <link> is the favicon, served next to index.html (public/favicon.svg → ./favicon.svg)
+  const links = html.match(/<link[^>]*>/gi) || [];
+  assert.deepStrictEqual(links, ['<link rel="icon" href="./favicon.svg" type="image/svg+xml">']);
   assert.ok(!/@import|@font-face|url\(\s*['"]?https?:/i.test(html));
   assert.ok(!/type=["']module["']/i.test(html));
-  assert.ok(!/https?:\/\//i.test(html.replace(/game\.chozo\.net/g, '')));
+  // v15: absolute URLs only for game.chozo.net (OGP meta tags need absolute URLs)
+  assert.ok(!/https?:\/\//i.test(html.replace(/https:\/\/game\.chozo\.net\//g, '').replace(/game\.chozo\.net/g, '')));
 });
 test('all inline scripts parse', () => {
   allScripts.forEach(s => new vm.Script(s));
@@ -388,7 +391,10 @@ test('title text: service name + one catch line only; no how-to words (static so
 });
 test('title is not remembered: no extra localStorage key / "seen" flag', () => {
   assert.ok(!/localStorage|setItem|getItem|store\./.test(titleJs));
-  assert.strictEqual((html.match(/setItem\(/g) || []).length, (fs.readFileSync(path.join(__dirname, '..', 'v2_backup', 'index.html'), 'utf8').match(/setItem\(/g) || []).length);
+  // v2_backup/index.html（旧版）があればそれと比較。無い環境では v13 時点の数（1か所）と比較する。
+  const v2 = path.join(__dirname, '..', 'v2_backup', 'index.html');
+  const expected = fs.existsSync(v2) ? (fs.readFileSync(v2, 'utf8').match(/setItem\(/g) || []).length : 1;
+  assert.strictEqual((html.match(/setItem\(/g) || []).length, expected);
 });
 test('title: no external assets / fonts, no "<a href=" (font = system stack only)', () => {
   const css = (html.match(/\/\* ---------- v3 title screen ---------- \*\/[\s\S]*?<\/style>/) || [''])[0];
@@ -527,7 +533,7 @@ test('save data: photo pixels are never included — only decorations, adjustmen
   const s = photoState();
   s.photoImage = { data: new Array(5000).fill(255) }; s.img = 'data:image/png;base64,AAAA'; // stray fields must not leak
   const json = C.serialize(s), o = JSON.parse(json);
-  assert.deepStrictEqual(Object.keys(o).sort(), ['decos', 'bg', 'charms', 'lit', 'photo', 'photoBg', 'photoSig', 'scene', 'tree', 'v', 'wires'].sort()); // v6: + photoBg; v8: alt -> decos; v10: - snow / blink / bgm
+  assert.deepStrictEqual(Object.keys(o).sort(), ['decos', 'bg', 'charms', 'lit', 'music', 'photo', 'photoBg', 'photoSig', 'scene', 'tree', 'v', 'wires'].sort()); // v6: + photoBg; v8: alt -> decos; v10: - snow / blink / bgm; v15: + music
   assert.deepStrictEqual(Object.keys(o.photo).sort(), ['x', 'y', 'z']);
   assert.ok(!/data:|base64|image|blob/i.test(json)); assert.ok(json.length < 1000, json.length + ' chars');
   assert.ok(typeof o.photoSig === 'string' && o.photoSig.length <= 64);
@@ -1042,15 +1048,15 @@ test('v10 view fit: the whole target fits between the top buttons and the panel;
   assert.ok(tb.y0 <= C.TREE.tiers[0].topY - 20 && tb.y1 >= C.TREE.pot.y + C.TREE.pot.h, 'tree box covers top star .. pot');
 });
 test('v10 HTML: removed UI is gone (size / blink / snow / ♪ / erase tab / separate save+share / clear-all / hide / photo button)', () => {
-  ['sizeSeg', 'data-size=', 'btnBlink', 'btnSnow', 'btnBgm', 'data-mode="erase"', 'btnSave', 'btnShare', 'pvShare', 'btnClearAll', 'btnClearWires',
+  ['sizeSeg', 'data-size=', 'btnBlink', 'btnSnow', /* v15: btnBgm is back (user request) */ 'data-mode="erase"', 'btnSave', 'btnShare', 'pvShare', 'btnClearAll', 'btnClearWires',
     'btnRestore', 'btnUndoWire', 'btnHide', 'showPanel', 'id="btnPhoto"'].forEach(k => assert.ok(!html.includes(k), k));
   const noComments = html.replace(/\/\/[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/<!--[\s\S]*?-->/g, '');
-  assert.ok(!/ゆっくり点滅|キラキラ|消す・直す|全消し|♪/.test(noComments), 'no leftover labels (outside comments)');
+  assert.ok(!/ゆっくり点滅|キラキラ|消す・直す|全消し/.test(noComments), 'no leftover labels (outside comments)');
 });
-test('v10 HTML (v12: no top bar): tabs かざる/でんきせん(+写真を動かす), 12 tiles, bottom 点灯/もどす/画像にする', () => {
+test('v10 HTML (v12: no top bar): tabs チャーム/イルミネーション(+写真を動かす; v14 rename), 12 tiles, bottom 点灯/もどす/画像にする', () => {
   assert.ok(!/id="top"/.test(html) && !/class="topbtn"/.test(html), 'v12: the top bar is gone');
   assert.deepStrictEqual([...html.matchAll(/<button class="tab" data-mode="(\w+)"/g)].map(m => m[1]), ['charm', 'wire', 'photo']);
-  assert.ok(/data-mode="charm">かざる</.test(html) && /data-mode="wire">でんきせん</.test(html) && /id="tabPhoto">写真を動かす</.test(html));
+  assert.ok(/data-mode="charm">チャーム</.test(html) && /data-mode="wire">イルミネーション</.test(html) && /id="tabPhoto">写真を動かす</.test(html));
   const act = html.match(/<div class="row actions">([\s\S]*?)<\/div>/)[1];
   assert.deepStrictEqual([...act.matchAll(/id="(\w+)">([^<]+)</g)].map(m => m[1] + ':' + m[2]), ['btnLit:点灯', 'btnUndo:もどす', 'btnExport:画像にする']);
   assert.ok(/\$\('btnExport'\)\.onclick = doShare;/.test(appSrc), '画像にする = share, falling back to download');
@@ -1234,6 +1240,149 @@ test('v13: no new setting — no blink / twinkle UI or saved field', () => {
   assert.ok(!/id="btnBlink"|id="btnTwinkle"|チカチカ ON|点滅 ON/.test(html));
   const o = JSON.parse(C.serialize(wireState('red', true)));
   assert.ok(!('blink' in o) && !('twinkle' in o));
+});
+
+console.log('== v14 animated GIF (SPEC_v14_GIF.md) ==');
+const { decodeGif, lzwDecode } = require('./gif-decode.js');
+const gifBytes = (chunks) => Buffer.concat(chunks.map(c => Buffer.from(c)));
+test('v14: constants — loop = 2 twinkle periods (4.8 s), 48 frames x 0.05 s (2x speed), 120 flakes', () => {
+  assert.ok(near(C.GIF_LOOP, 2 * C.LIGHT_PERIOD)); assert.strictEqual(C.GIF_FRAMES, 48); assert.strictEqual(C.GIF_DELAY_CS, 5);
+  assert.ok(near(C.GIF_FRAMES * C.GIF_DELAY_CS / 100, C.GIF_LOOP / 2), 'frames x delay = half the loop length (plays at 2x)');
+  assert.strictEqual(C.GIF_FLAKES, 120);
+  assert.ok(near(C.gifFrameTime(0), 0) && near(C.gifFrameTime(C.GIF_FRAMES), C.GIF_LOOP));
+});
+test('v14: exportAnimates — GIF only when something moves (snow outdoors, or lit wires with bulbs)', () => {
+  const s = C.defaultState(); s.bg = 'room'; s.lit = false;
+  assert.strictEqual(C.exportAnimates(s), false, 'indoor, unlit, no wires');
+  s.lit = true; assert.strictEqual(C.exportAnimates(s), false, 'indoor, lit, no wires');
+  s.wires.push({ id: 1, color: 'warm', points: [{ x: 100, y: 400 }] }); assert.strictEqual(C.exportAnimates(s), C.placeBulbs(s.wires[0].points).length > 0, 'a wire without bulbs does not count');
+  s.wires.push({ id: 2, color: 'red', points: [{ x: 100, y: 400 }, { x: 300, y: 400 }] }); assert.strictEqual(C.exportAnimates(s), true, 'indoor, lit, wires');
+  s.lit = false; assert.strictEqual(C.exportAnimates(s), false, 'indoor, unlit wires');
+  ['night', 'snow', 'dusk'].forEach(bg => { s.bg = bg; assert.strictEqual(C.exportAnimates(s), true, bg + ': snow falls'); });
+  const p = C.defaultState(); p.scene = 'photo'; p.bg = 'room'; assert.strictEqual(C.exportAnimates(p), true, 'photo mode is outdoor = snow');
+});
+test('v14: looping snow — same flakes at t and t + loop, they fall (y grows) and fade in/out, sway stays small', () => {
+  const a = C.gifFlakes(0), b = C.gifFlakes(C.GIF_LOOP), c = C.gifFlakes(0.1);
+  assert.strictEqual(a.length, C.GIF_FLAKES);
+  a.forEach((f, i) => { assert.ok(near(f.x, b[i].x, 1e-6) && near(f.y, b[i].y, 1e-6) && near(f.a, b[i].a, 1e-9) && f.r === b[i].r, 'flake ' + i); });
+  let fell = 0; a.forEach((f, i) => { if (c[i].y > f.y) fell++; });
+  assert.ok(fell >= C.GIF_FLAKES - 15, fell + ' flakes moved down in 0.1 s (the rest restart their life)');
+  const speeds = a.map((f, i) => c[i].y - f.y).filter(d => d > 0).map(d => d / 0.1);
+  assert.ok(Math.min(...speeds) > 5 && Math.max(...speeds) < 90, 'live-snow speeds (px/s): ' + Math.min(...speeds).toFixed(1) + '..' + Math.max(...speeds).toFixed(1));
+  for (let k = 0; k < C.GIF_FRAMES; k++) C.gifFlakes(C.gifFrameTime(k)).forEach(f => { assert.ok(f.a >= 0 && f.a <= 0.95 + 1e-9 && f.x >= 0 && f.x < C.W); });
+  const visible = a.filter(f => f.a > 0.3 && f.y > 0 && f.y < C.H).length;
+  assert.ok(visible > 50, visible + ' flakes clearly visible on screen at t=0');
+});
+test('v14: GIF frame look — twinkle (not full brightness), colorful shift periodic in the loop, watermark, no selection ring', () => {
+  const s = wireState('colorful', true);
+  const colorsAt = (t) => { const m = mockCanvasFactory()(C.EXPORT_W, C.EXPORT_H); C.renderGifFrame(s, m, null, t); const out = []; let fill = null;
+    m.ctx.calls.forEach(c => { if (c.fn === 'set:fillStyle') fill = c.args[0]; if (c.fn === 'arc' && c.args[2] === 4.6) out.push(fill); }); return { out, calls: m.ctx.calls }; };
+  const f0 = colorsAt(0), fL = colorsAt(C.GIF_LOOP), fh = colorsAt(C.GIF_LOOP / 2);
+  assert.deepStrictEqual(f0.out, fL.out, 'frame at t = loop = frame 0 (colours + brightness)');
+  assert.notDeepStrictEqual(f0.out, fh.out, 'half a loop later the bulbs differ');
+  assert.ok(f0.out.some(x => alphaOf(x) < 0.9), 'GIF frames twinkle (some bulbs dim), unlike the PNG');
+  assert.ok(f0.calls.some(c => c.fn === 'fillText' && c.args[0] === C.WATERMARK), 'watermark');
+  assert.ok(!f0.calls.some(c => c.fn === 'setLineDash'), 'no selection ring');
+  // colorful: 6 colour steps per loop
+  const shiftAt = (t) => { const m = mockCtx(); C.drawScene(m, s, { t, gifLoop: true, flakes: [] }); let fill = null, first = null;
+    m.calls.forEach(c => { if (c.fn === 'set:fillStyle') fill = c.args[0]; if (first === null && c.fn === 'arc' && c.args[2] === 4.6) first = fill; }); return first.replace(/,[\d.]+\)$/, ''); };
+  const steps = new Set(); for (let k = 0; k < C.GIF_FRAMES; k++) steps.add(shiftAt(C.gifFrameTime(k)));
+  assert.strictEqual(steps.size, C.COLORFUL.length, 'first bulb shows each colorful colour once per loop');
+});
+test('v14: the PNG export is unchanged (renderExport still draws every bulb at full brightness, static snow)', () => {
+  const s = wireState('red', true); s.bg = 'night';
+  const ex = C.renderExport(s, mockCanvasFactory());
+  const cores = []; let fill = null;
+  ex.ctx.calls.forEach(c => { if (c.fn === 'set:fillStyle') fill = c.args[0]; if (c.fn === 'arc' && c.args[2] === 4.6) cores.push(fill); });
+  assert.ok(cores.length === 19 && cores.every(x => alphaOf(x) === 1));
+  const flakeArcs = ex.ctx.calls.filter(c => c.fn === 'arc' && c.args[2] < 3.5 && c.args[2] >= 0.8).length;
+  assert.ok(flakeArcs >= 120, 'static flakes drawn');
+});
+test('v14: LZW round trip (random, runs, mostly-transparent, single pixel, > 4096 codes with table resets)', () => {
+  let seed = 5; const r = () => (seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296;
+  const cases = [Uint8Array.from({ length: 200000 }, () => r() * 256 | 0), Uint8Array.from({ length: 100000 }, (_, i) => (i >> 5) % 9),
+    Uint8Array.from({ length: 300000 }, () => r() < 0.97 ? 0 : r() * 256 | 0), new Uint8Array(1), new Uint8Array(70000).fill(200)];
+  cases.forEach((arr, n) => {
+    const sink = new C.ByteSink(); C.gifLzw(sink, arr, arr.length, 8);
+    const b = gifBytes(sink.chunks()); assert.strictEqual(b[0], 8, 'min code size');
+    let p = 1, d = [], k; while ((k = b[p++])) { assert.ok(k <= 255); for (let i = 0; i < k; i++) d.push(b[p + i]); p += k; }
+    assert.strictEqual(p, b.length, 'ends with the 0 block');
+    const out = lzwDecode(d, 8, arr.length);
+    assert.ok(out.every((v, i) => v === arr[i]), 'case ' + n);
+  });
+});
+test('v14: palette — index 0 reserved, ≤ 255 colours, close to the source colours', () => {
+  const w = 64, h = 64, px = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const o = (y * w + x) * 4; px[o] = x * 4; px[o + 1] = y * 4; px[o + 2] = 128; px[o + 3] = 255; }
+  const pal = C.buildGifPalette([px], 1);
+  assert.strictEqual(pal.length, 768); assert.ok(pal.count <= 256 && pal.count > 100, 'count ' + pal.count);
+  const map = C.gifMapper(pal); let worst = 0;
+  for (let i = 0; i < px.length; i += 4) { const k = map(px[i], px[i + 1], px[i + 2]); assert.ok(k >= 1 && k < pal.count);
+    worst = Math.max(worst, Math.abs(pal[k * 3] - px[i]) + Math.abs(pal[k * 3 + 1] - px[i + 1]) + Math.abs(pal[k * 3 + 2] - px[i + 2])); }
+  assert.ok(worst < 40, 'worst colour error ' + worst);
+  const two = new Uint8ClampedArray([255, 0, 0, 255, 0, 0, 255, 255]); const p2 = C.buildGifPalette([two], 1);
+  assert.strictEqual(p2.count, 3, 'two colours → 2 entries + transparent');
+});
+test('v14: GifWriter — valid GIF89a, loops forever, frame 1 full, later frames = cropped transparent deltas, decodes back', () => {
+  const w = 40, h = 30, frames = [];
+  for (let f = 0; f < 3; f++) { const px = new Uint8ClampedArray(w * h * 4);
+    for (let i = 0; i < w * h; i++) { px[i * 4] = 20; px[i * 4 + 1] = 40; px[i * 4 + 2] = 90; px[i * 4 + 3] = 255; }
+    if (f > 0) for (let y = 10; y < 14; y++) for (let x = 5 + f * 5; x < 9 + f * 5; x++) { const o = (y * w + x) * 4; px[o] = 255; px[o + 1] = 230; px[o + 2] = 120; }
+    frames.push(px); }
+  const pal = C.buildGifPalette(frames, 1), gw = new C.GifWriter(w, h, pal, 10);
+  frames.forEach(f => gw.addFrame(f));
+  const g = decodeGif(gifBytes(gw.finish()));
+  assert.strictEqual(g.w, w); assert.strictEqual(g.h, h); assert.strictEqual(g.loop, 0); assert.strictEqual(g.frames.length, 3);
+  assert.ok(!g.frames[0].gce.transparent && g.frames[0].w === w && g.frames[0].h === h, 'first frame full, opaque');
+  assert.ok(g.frames[1].gce.transparent && g.frames[1].gce.ti === 0 && g.frames[1].w === 4 && g.frames[1].h === 4 && g.frames[1].x === 10, 'frame 2 = 4x4 changed box');
+  assert.ok(g.frames[2].w === 9 && g.frames[2].x === 10, 'frame 3 covers the old and new square (old one restored)');
+  assert.ok(g.frames.every(f => f.gce.delay === 10 && f.gce.disposal === 1));
+  // composite pixels: close to the source (dither ±3)
+  g.frames.forEach((f, k) => { for (let i = 0; i < w * h * 4; i += 4) for (let c = 0; c < 3; c++) assert.ok(Math.abs(f.rgba[i + c] - frames[k][i + c]) <= 12, `frame ${k} px ${i / 4}`); });
+  // identical frame → 1x1 transparent frame
+  const gw2 = new C.GifWriter(w, h, pal, 10); gw2.addFrame(frames[0]); gw2.addFrame(frames[0]);
+  const g2 = decodeGif(gifBytes(gw2.finish())); assert.ok(g2.frames[1].w === 1 && g2.frames[1].h === 1 && g2.frames[1].indices[0] === 0);
+});
+test('v14: no extra UI — 画像にする stays the only export button; no 共有 button in the preview; no new saved field', () => {
+  assert.ok(!/id="pvShare"|id="btnGif"|id="btnShare"/.test(html));
+  assert.strictEqual((html.match(/<button class="act"/g) || []).length, 3, '点灯 / もどす / 画像にする');
+  const o = JSON.parse(C.serialize(wireState('red', true)));
+  assert.ok(!('gif' in o) && !('format' in o));
+});
+
+console.log('== v15 BGM ON/OFF, favicon, OGP ==');
+test('v15: BGM switch — default ON; ♪ OFF is saved as music:false and restored; old `bgm` fields stay ignored', () => {
+  assert.strictEqual(C.defaultState().music, true);
+  const s = C.defaultState(); s.music = false;
+  const o = JSON.parse(C.serialize(s)); assert.strictEqual(o.music, false);
+  assert.strictEqual(C.deserialize(C.serialize(s)).music, false);
+  assert.strictEqual(C.deserialize(C.serialize(C.defaultState())).music, true);
+  assert.strictEqual(C.deserialize(JSON.stringify({ v: 2, bgm: false })).music, true, 'v2-v9 bgm:false is still ignored');
+  assert.strictEqual(C.deserialize(JSON.stringify({ v: 2, music: 'no' })).music, true, 'only a real false turns it off');
+  assert.strictEqual(C.deserialize(JSON.stringify({ v: 2 })).music, true, 'older saves: ON');
+});
+test('v15: ♪ button top-right; it stops / starts the BGM and is not part of もどす; PNG export ignores it', () => {
+  assert.ok(/<button id="btnBgm" type="button" aria-label="BGM" aria-pressed="true">♪ ON<\/button>/.test(html));
+  assert.ok(/state\.music === false\) return; \/\/ v15/.test(appSrc), 'bgmStart stays silent while ♪ OFF');
+  const h = appSrc.match(/\$\('btnBgm'\)\.onclick = function \(\) \{[\s\S]*?\n  \};/)[0];
+  assert.ok(/bgmStop\(\)/.test(h) && /unlockAudio\(\)/.test(h) && /changed\(\)/.test(h) && !/pushHistory|history/.test(h));
+  const on = wireState('red', true), off = wireState('red', true); off.music = false;
+  assert.strictEqual(drawCalls(c => C.drawScene(c, on, { exportFrame: true })), drawCalls(c => C.drawScene(c, off, { exportFrame: true })));
+});
+test('v15: favicon + OGP meta (absolute URLs on game.chozo.net/my-christmas-tree/), files exist in public/', () => {
+  const fs = require('fs'), path = require('path');
+  const meta = (p) => { const m = html.match(new RegExp('<meta property="' + p + '" content="([^"]+)">')); return m && m[1]; };
+  assert.strictEqual(meta('og:url'), 'https://game.chozo.net/my-christmas-tree/');
+  assert.strictEqual(meta('og:image'), 'https://game.chozo.net/my-christmas-tree/ogp.png');
+  assert.strictEqual(meta('og:image:width'), '1200'); assert.strictEqual(meta('og:image:height'), '630');
+  assert.strictEqual(meta('og:title'), 'マイ・クリスマスツリー');
+  assert.ok(/<meta name="twitter:card" content="summary_large_image">/.test(html));
+  const pub = path.join(__dirname, '..', 'public');
+  const svg = fs.readFileSync(path.join(pub, 'favicon.svg'), 'utf8');
+  assert.ok(/^<svg[^>]+viewBox="0 0 64 64"/.test(svg) && !/https?:\/\/(?!www\.w3\.org)/.test(svg) && !/<script|href=/.test(svg));
+  const png = fs.readFileSync(path.join(pub, 'ogp.png'));
+  assert.strictEqual(png.toString('latin1', 1, 4), 'PNG');
+  assert.deepStrictEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1200, 630]);
 });
 
 console.log(`\n${pass} passed, ${fail} failed (${pass + fail} total)`);
