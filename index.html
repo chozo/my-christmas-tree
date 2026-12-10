@@ -1685,7 +1685,7 @@ var TreeCore = (function () {
      twinkle (v13 wave) and/or snow falls (outdoor backgrounds). Otherwise the PNG of v1–v13 is kept.
      Loop = GIF_LOOP seconds = 2 twinkle periods; every moving thing is periodic in GIF_LOOP so the loop has no seam.
      Pure code (no DOM): palette (median cut), ordered dither, frame deltas, LZW, GIF89a bytes. */
-  var GIF_LOOP = 2 * LIGHT_PERIOD, GIF_FRAMES = 48, GIF_DELAY_CS = 5, GIF_FLAKES = 120, GIF_FADE = 0.18;
+  var GIF_LOOP = 2 * LIGHT_PERIOD, GIF_FRAMES = 50, GIF_DELAY_CS = 6, GIF_FLAKES = 120, GIF_FADE = 0.18;
   function exportAnimates(state) {
     if (snowFalls(state)) return true;
     if (!state.lit) return false;

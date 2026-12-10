@@ -159,7 +159,7 @@ function pearson(a, b) {
   const gif = decodeGif(fs.readFileSync(gp));
   const meta = await page.evaluate(() => ({ N: TreeCore.GIF_FRAMES, loop: TreeCore.GIF_LOOP, delay: TreeCore.GIF_DELAY_CS,
     wires: window.__app.state().wires.map(w => ({ id: w.id, bulbs: TreeCore.placeBulbs(w.points).map(b => ({ x: b.x, y: b.y, i: b.i })) })) }));
-  check(`GIF 1080x1920, ${meta.N} frames, ${meta.delay / 100}s each (${meta.loop}s of animation played in ${meta.N * meta.delay / 100}s = 2x), loops forever`,
+  check(`GIF 1080x1920, ${meta.N} frames, ${meta.delay / 100}s each (${meta.loop}s of animation played in ${meta.N * meta.delay / 100}s), loops forever`,
     gif.w === 1080 && gif.h === 1920 && gif.frames.length === meta.N && gif.loop === 0 && gif.frames.every(f => f.gce && f.gce.delay === meta.delay),
     `${gif.w}x${gif.h} ${gif.frames.length} frames loop=${gif.loop}`);
   const k = gif.w / 540, lumAt = (rgba, x, y) => { let q = 0; for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {

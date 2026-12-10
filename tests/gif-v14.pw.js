@@ -81,7 +81,7 @@ async function exportFile(page, name) {
   const r = await exportFile(page, 'gif-v14-night-lit');
   const gif = decodeGif(r.buf);
   console.log(`  (info) ${r.file}: ${(r.buf.length / 1e6).toFixed(2)} MB, made in ${r.ms} ms (headless desktop)`);
-  check('GIF 1080x1920, 48 frames, loops forever, size < 8 MB', gif.w === 1080 && gif.h === 1920 && gif.frames.length === 48 && gif.loop === 0 && r.buf.length < 8e6,
+  check('GIF 1080x1920, GIF_FRAMES (50) frames, loops forever, size < 8 MB', gif.w === 1080 && gif.h === 1920 && gif.frames.length === (await page.evaluate(() => TreeCore.GIF_FRAMES)) && gif.loop === 0 && r.buf.length < 8e6,
     `${gif.frames.length} frames, ${(r.buf.length / 1e6).toFixed(2)} MB`);
   check('frames after the first only carry what changed (transparent, cropped deltas)', gif.frames.slice(1).every(f => f.gce.transparent && f.gce.disposal === 1));
   // snow moves: pixels in the sky (above the tree, away from bulbs) change between consecutive frames

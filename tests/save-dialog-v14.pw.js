@@ -87,7 +87,7 @@ const lastBytes = async (page) => Buffer.from(await page.evaluate(() => window._
   await page.waitForFunction(() => document.getElementById('previewModal').classList.contains('show'), null, { timeout: 30000 });
   r = await P(page);
   let buf = await lastBytes(page), g = decodeGif(buf);
-  check('after the dialog the GIF is made and written to the chosen file (1080x1920, 48 frames)', r.writes === 1 && g.w === 1080 && g.h === 1920 && g.frames.length === 48,
+  check('after the dialog the GIF is made and written to the chosen file (1080x1920, GIF_FRAMES frames)', r.writes === 1 && g.w === 1080 && g.h === 1920 && g.frames.length === (await page.evaluate(() => TreeCore.GIF_FRAMES)),
     `${r.writes} write, ${(buf.length / 1e6).toFixed(2)} MB`);
   check('preview says where: 「my-tree-1.gif」に保存しました（1080×1920 アニメGIF）', r.info === '「my-tree-1.gif」に保存しました（1080×1920 アニメGIF）', r.info);
   check('no download and no share sheet on this path', page.__downloads.length === 0 && r.shares === 0, `${page.__downloads.length} downloads, ${r.shares} shares`);

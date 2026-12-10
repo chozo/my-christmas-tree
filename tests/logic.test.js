@@ -1245,9 +1245,9 @@ test('v13: no new setting — no blink / twinkle UI or saved field', () => {
 console.log('== v14 animated GIF (SPEC_v14_GIF.md) ==');
 const { decodeGif, lzwDecode } = require('./gif-decode.js');
 const gifBytes = (chunks) => Buffer.concat(chunks.map(c => Buffer.from(c)));
-test('v14: constants — loop = 2 twinkle periods (4.8 s), 48 frames x 0.05 s (2x speed), 120 flakes', () => {
-  assert.ok(near(C.GIF_LOOP, 2 * C.LIGHT_PERIOD)); assert.strictEqual(C.GIF_FRAMES, 48); assert.strictEqual(C.GIF_DELAY_CS, 5);
-  assert.ok(near(C.GIF_FRAMES * C.GIF_DELAY_CS / 100, C.GIF_LOOP / 2), 'frames x delay = half the loop length (plays at 2x)');
+test('v14: constants — loop = 2 twinkle periods (4.8 s), 50 frames x 0.06 s (plays at 1.6x = 4.8 s in 3.0 s), 120 flakes', () => {
+  assert.ok(near(C.GIF_LOOP, 2 * C.LIGHT_PERIOD)); assert.strictEqual(C.GIF_FRAMES, 50); assert.strictEqual(C.GIF_DELAY_CS, 6);
+  assert.ok(near(C.GIF_FRAMES * C.GIF_DELAY_CS / 100, 3.0), 'one loop plays in 3.0 s (80% of the former 2.4 s speed)');
   assert.strictEqual(C.GIF_FLAKES, 120);
   assert.ok(near(C.gifFrameTime(0), 0) && near(C.gifFrameTime(C.GIF_FRAMES), C.GIF_LOOP));
 });
