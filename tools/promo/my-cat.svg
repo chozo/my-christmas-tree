@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 1100" width="900" height="1100">
+  <!-- 告知動画用のオリジナルのイラスト（「自分の画像」の例。背景は透明） -->
+  <g stroke="#6b3410" stroke-width="12" stroke-linejoin="round" stroke-linecap="round">
+    <!-- しっぽ -->
+    <path d="M640 930 C820 930 870 760 780 660" fill="none" stroke="#6b3410" stroke-width="86"/>
+    <path d="M640 930 C820 930 870 760 780 660" fill="none" stroke="#f6a24c" stroke-width="62"/>
+    <!-- からだ -->
+    <ellipse cx="450" cy="790" rx="255" ry="250" fill="#f6a24c"/>
+    <ellipse cx="450" cy="830" rx="150" ry="185" fill="#fff4e3" stroke="none"/>
+    <!-- 前あし -->
+    <ellipse cx="365" cy="1010" rx="78" ry="50" fill="#fff4e3"/>
+    <ellipse cx="535" cy="1010" rx="78" ry="50" fill="#fff4e3"/>
+    <!-- 耳 -->
+    <path d="M215 330 L250 95 L400 225 Z" fill="#f6a24c"/>
+    <path d="M685 330 L650 95 L500 225 Z" fill="#f6a24c"/>
+    <path d="M255 290 L270 160 L355 235 Z" fill="#ff9fb3" stroke="none"/>
+    <path d="M645 290 L630 160 L545 235 Z" fill="#ff9fb3" stroke="none"/>
+    <!-- 頭 -->
+    <ellipse cx="450" cy="400" rx="270" ry="225" fill="#f6a24c"/>
+  </g>
+  <!-- しま模様 -->
+  <g fill="none" stroke="#d9772a" stroke-width="16" stroke-linecap="round">
+    <path d="M410 200 Q420 245 410 280"/><path d="M450 192 Q450 245 450 290"/><path d="M490 200 Q480 245 490 280"/>
+    <path d="M205 420 Q245 425 270 440"/><path d="M695 420 Q655 425 630 440"/>
+    <path d="M215 830 Q260 830 290 850"/><path d="M685 830 Q640 830 610 850"/>
+  </g>
+  <!-- マフラー -->
+  <path d="M235 575 Q450 660 665 575 L672 640 Q450 730 228 640 Z" fill="#e8343f" stroke="#7a1018" stroke-width="10" stroke-linejoin="round"/>
+  <path d="M560 640 L600 790 L520 800 L505 650 Z" fill="#e8343f" stroke="#7a1018" stroke-width="10" stroke-linejoin="round"/>
+  <g stroke="#ffffff" stroke-width="12" stroke-linecap="round"><path d="M300 615 L310 650"/><path d="M380 635 L385 672"/><path d="M460 640 L460 678"/><path d="M540 632 L534 670"/><path d="M615 612 L605 648"/></g>
+  <!-- 顔 -->
+  <ellipse cx="358" cy="405" rx="40" ry="52" fill="#2b1d12"/>
+  <ellipse cx="542" cy="405" rx="40" ry="52" fill="#2b1d12"/>
+  <circle cx="372" cy="388" r="15" fill="#fff"/><circle cx="556" cy="388" r="15" fill="#fff"/>
+  <circle cx="345" cy="425" r="7" fill="#fff"/><circle cx="529" cy="425" r="7" fill="#fff"/>
+  <ellipse cx="290" cy="475" rx="42" ry="26" fill="#ff8fa3" opacity=".75"/>
+  <ellipse cx="610" cy="475" rx="42" ry="26" fill="#ff8fa3" opacity=".75"/>
+  <path d="M428 458 L472 458 L450 482 Z" fill="#ff6f8a" stroke="#6b3410" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M450 484 Q450 510 420 512 M450 484 Q450 510 480 512" fill="none" stroke="#6b3410" stroke-width="9" stroke-linecap="round"/>
+  <g stroke="#6b3410" stroke-width="6" stroke-linecap="round"><path d="M250 470 L150 455"/><path d="M252 492 L155 505"/><path d="M650 470 L750 455"/><path d="M648 492 L745 505"/></g>
+</svg>

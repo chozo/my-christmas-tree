@@ -47,6 +47,7 @@
 
 ### 実機で未検証の項目
 
+- **2026-12-12 にユーザーがスマホ実機で確認済み**（v14〜v15: GIF の保存・BGM の ON/OFF・タブ名など）。下の項目と各版の「未検証」の記述は、それ以前の記録として残している。
 - iPhone の HEIC 写真の読み込み、EXIF 向きの反映、ピンチズーム、写真ピッカーで透過 PNG の透過が保たれるか
 - BGM の音とバランス、チカチカの見え方（眩しさ・速さの感覚）
 - 電気線を上限（120本）まで引いたときの重さ、全体の FPS、実機でのタッチ感
@@ -1261,3 +1262,14 @@ save-dialog-v14.pw.js 17 passed, 0 failed（新規）
 BGM の「ジングルベル」はパブリックドメインの曲を WebAudio で合成しています。外部の画像・フォント・音声ファイルは使っていません。
 
 「マイ・クリスマスツリー」「chozo」の名前やロゴを、作者が関わっているように見える形で使わないでください。
+
+## 告知動画（2026-12-10）
+
+- 出力: `../video/my-christmas-tree-promo.mp4`（縦型 1080×1920、30fps、約29秒、-14 LUFS）、表紙 `my-christmas-tree-promo-cover.jpg`、2秒おきの一覧 `my-christmas-tree-promo-sheet.jpg`。動画はリポジトリに含めない（`../video/work/` は途中ファイル）
+- 作り直し: `npm run promo`（BGM を作る → 全コマ撮影 → 書き出し。数分）
+  - `PROMO_EVERY=15 PROMO_SCENARIO=scenario.mjs node tools/promo/record.mjs`: 15コマおきの確認用一覧（`../video/my-christmas-tree-promo-preview.jpg`、赤い領域はショート動画アプリの UI が重なる場所）
+  - `PROMO_ENCODE_ONLY=1 PROMO_SCENARIO=scenario.mjs node tools/promo/record.mjs`: 撮り直さずに音の混ぜ直しと書き出しだけ
+  - `PROMO_PHOTO=/path/to/picture.png npm run promo`: 「自分の画像」を差し替える（既定は `tools/promo/my-cat.svg`、オリジナルのねこのイラスト）
+- 構成: ①飾ったツリーがパッと点灯（つかみ）→ ②タイトル → ③タップでチャーム・なぞってイルミネーション・点灯 → ④「自分の写真やイラストもデコれる！」（対象選択で画像アップロード → ねこのイラストに飾る）→ ⑤「画像にする」→ 作成中 → プレビューで実際の GIF がアニメーション → ⑥エンドカード（URL）
+- BGM: ゲームと同じ「ジングルベル」（パブリックドメイン）。`tools/promo/make-bgm.mjs` が `TreeCore.BGM` を OfflineAudioContext で鳴らして `tools/promo/bgm.wav` を作る（生成物なのでリポジトリには含めない）。効果音（ゲームの小さな電子音を動画では4倍＝+12 dB）より 12 dB 小さく混ぜ、全体を -14 LUFS に合わせる
+- 道具: `tools/promo/`（`record.mjs`・`stage.js`・`promo.css` は promo-video スキルのひな形。台本は `scenario.mjs`）。ゲーム側の入口は `index.html` の `window.__game`（撮影のときだけ使う。時間・タイマーを撮影の時計で進める、効果音を記録して書き出し時に鳴らし直す、写真をファイル選択と同じ処理で読み込む、プレビューの GIF を本物の GIF のコマで表示する）

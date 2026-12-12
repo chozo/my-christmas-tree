@@ -2144,15 +2144,21 @@ if (typeof module !== 'undefined' && module.exports) module.exports = TreeCore;
     if (!actx) { var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; actx = new AC(); }
     return actx;
   }
+  // promo: while the promo recorder captures sound, effects are recorded ({ name, args }) instead of played
+  var promo = { manual: false, t: 0, capture: false, sfx: [], timers: [], seq: 0, orig: null, events: [] };
+  function renderBlip(c, dest, when, freq, dur, type, vol) {
+    var o = c.createOscillator(), g = c.createGain();
+    o.type = type || 'sine'; o.frequency.setValueAtTime(freq, when);
+    g.gain.setValueAtTime(0.0001, when); g.gain.exponentialRampToValueAtTime(vol || 0.08, when + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, when + (dur || 0.15));
+    o.connect(g); g.connect(dest); o.start(when); o.stop(when + (dur || 0.15) + 0.02);
+  }
   function blip(freq, dur, type, vol) {
+    if (promo.capture) { promo.sfx.push({ name: 'blip', args: [freq, dur, type, vol] }); return; }
     try {
       if (!getCtx()) return;
       if (actx.state === 'suspended' && document.visibilityState !== 'hidden') actx.resume();
-      var o = actx.createOscillator(), g = actx.createGain(), now = actx.currentTime;
-      o.type = type || 'sine'; o.frequency.setValueAtTime(freq, now);
-      g.gain.setValueAtTime(0.0001, now); g.gain.exponentialRampToValueAtTime(vol || 0.08, now + 0.01);
-      g.gain.exponentialRampToValueAtTime(0.0001, now + (dur || 0.15));
-      o.connect(g); g.connect(actx.destination); o.start(now); o.stop(now + (dur || 0.15) + 0.02);
+      renderBlip(actx, actx.destination, actx.currentTime, freq, dur, type, vol);
     } catch (e) { /* no sound */ }
   }
   function chime() { blip(1318, 0.25, 'sine', 0.06); setTimeout(function () { blip(1760, 0.3, 'sine', 0.05); }, 70); }
@@ -2189,6 +2195,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = TreeCore;
     setTimeout(function () { try { m.disconnect(); } catch (e) { /* ignore */ } }, 300);
   }
   function unlockAudio() {
+    if (promo.capture) return; // promo: the recorder adds the BGM itself
     var c;
     try { c = getCtx(); } catch (e) { c = null; }
     if (!c) return;
@@ -2323,7 +2330,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = TreeCore;
   var last = performance.now();
   function frame(now) {
     var dt = Math.min(0.05, (now - last) / 1000); last = now;
-    var t = now / 1000;
+    if (!promo.manual) renderFrame(now / 1000, dt);
+    requestAnimationFrame(frame);
+  }
+  function renderFrame(t, dt) {
     stepSnow(dt, t); // v10: no snow switch (whether it shows is decided by the background)
     var dpr = cv.width / (stage.clientWidth || 1);
     computeView();
@@ -2345,7 +2355,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = TreeCore;
       drawing: ui.drawing, staticLayer: getStatic(), photoLayer: getPhotoLayer(), hideDeco: state.scene === 'photo' && !photo });
     if (!view.full) ctx.restore();
     if (pick.open) drawTargetPreview(t); // v8: live preview on the target screen
-    requestAnimationFrame(frame);
+    if (promo.gif) drawPromoGif(); // promo: the GIF in the preview, frame by frame
   }
 
   /* ---------- toast & modals ---------- */
@@ -2813,6 +2823,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = TreeCore;
   // becomes 「共有・保存」 (opens the share sheet, which also offers 画像を保存). No extra button (v10 rule).
   var previewSharesNext = false;
   function showPreview(ex, msg, shareMode) {
+    if (promo.manual) promo.events.push({ type: 'preview', ext: ex.ext });
     previewSharesNext = !!shareMode;
     $('previewImg').src = ex.url;
     $('previewInfo').textContent = msg + '（' + ex.w + '×' + ex.h + ' ' + ex.label + '）';
@@ -2975,6 +2986,107 @@ if (typeof module !== 'undefined' && module.exports) module.exports = TreeCore;
   layout();
   refreshUI();
   requestAnimationFrame(frame);
+  /* ---------- promo recorder hooks (tools/promo, references: promo-video skill) ----------
+     Used only by the promo video recorder: game time advances by step(dt), timers run on that clock,
+     sound is recorded and rendered offline. Nothing here runs during normal play. */
+  function promoTimers(on) {
+    if (on && !promo.orig) {
+      promo.orig = { st: window.setTimeout, ct: window.clearTimeout, si: window.setInterval, ci: window.clearInterval };
+      var add = function (fn, ms, every) { var id = ++promo.seq; promo.timers.push({ id: id, at: promo.t + (ms || 0) / 1000, fn: fn, every: every ? Math.max(0.001, (ms || 0) / 1000) : 0 }); return id; };
+      var clear = function (id) { promo.timers = promo.timers.filter(function (x) { return x.id !== id; }); };
+      window.setTimeout = function (fn, ms) { return add(fn, ms, false); };
+      window.setInterval = function (fn, ms) { return add(fn, ms, true); };
+      window.clearTimeout = window.clearInterval = clear;
+    } else if (!on && promo.orig) {
+      window.setTimeout = promo.orig.st; window.clearTimeout = promo.orig.ct; window.setInterval = promo.orig.si; window.clearInterval = promo.orig.ci;
+      promo.orig = null;
+    }
+  }
+  function promoRunTimers() { // only timers already due when this step began (a 0 ms chain advances one link per step)
+    var due = promo.timers.filter(function (x) { return x.at <= promo.t + 1e-9; }).sort(function (a, b) { return a.at - b.at; });
+    due.forEach(function (x) {
+      if (promo.timers.indexOf(x) < 0) return;
+      if (x.every) x.at += x.every; else promo.timers.splice(promo.timers.indexOf(x), 1);
+      try { x.fn(); } catch (e) { console.error(e); }
+    });
+  }
+  function promoPointer(type, x, y) {
+    var c = toClient(x, y);
+    cv.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, pointerType: 'touch', isPrimary: true,
+      clientX: c.x, clientY: c.y, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
+  }
+  // the GIF in the preview: decode the real GIF (ImageDecoder) and show its frames on the game clock
+  function promoPrepareGif() {
+    if (!lastExport || lastExport.ext !== 'gif' || typeof ImageDecoder !== 'function') return Promise.resolve(false);
+    var dec = new ImageDecoder({ data: lastExport.blob.stream(), type: 'image/gif' }), frames = [];
+    return dec.tracks.ready.then(function () { return dec.completed; }).then(function () {
+      var n = dec.tracks.selectedTrack.frameCount, chain = Promise.resolve();
+      for (var i = 0; i < n; i++) (function (i) {
+        chain = chain.then(function () { return dec.decode({ frameIndex: i }); }).then(function (r) {
+          return createImageBitmap(r.image).then(function (b) { r.image.close(); frames[i] = b; });
+        });
+      })(i);
+      return chain;
+    }).then(function () {
+      var img = $('previewImg'), c = document.getElementById('promoGif');
+      if (!c) { c = document.createElement('canvas'); c.id = 'promoGif'; img.parentNode.insertBefore(c, img); }
+      c.width = frames[0].width; c.height = frames[0].height;
+      var r = img.getBoundingClientRect(), cs = getComputedStyle(img);
+      c.style.width = r.width + 'px'; c.style.height = r.height + 'px';
+      c.style.borderRadius = cs.borderRadius; c.style.boxShadow = cs.boxShadow; c.style.display = 'block';
+      img.style.display = 'none';
+      promo.gif = { frames: frames, t0: promo.t, cv: c, k: -1, delay: C.GIF_DELAY_CS / 100 };
+      drawPromoGif();
+      return true;
+    });
+  }
+  function drawPromoGif() {
+    var g = promo.gif, k = Math.floor((promo.t - g.t0) / g.delay + 1e-6) % g.frames.length;
+    if (k === g.k) return;
+    g.k = k; g.cv.getContext('2d').drawImage(g.frames[k], 0, 0);
+  }
+  window.__game = {
+    manual: function (on) { promo.manual = !!on; promoTimers(promo.manual); if (promo.manual) promo.t = 0; },
+    step: function (dt) {
+      promo.t += dt;
+      promoRunTimers();
+      renderFrame(promo.t, dt);
+    },
+    state: function () {
+      return { scene: state.scene, charms: state.charms.length, wires: state.wires.length, lit: state.lit, mode: ui.mode,
+        titleOpen: titleOpen, targetsOpen: pick.open, photo: !!photo, gifBusy: gifBusy,
+        previewOpen: $('previewModal').classList.contains('show'), exportText: $('btnExport').textContent, t: promo.t };
+    },
+    touchDown: function (x, y) { promoPointer('pointerdown', x, y); },
+    touchMove: function (x, y) { promoPointer('pointermove', x, y); },
+    touchUp: function (x, y) { promoPointer('pointerup', x, y); },
+    press: function (sel) { var el = document.querySelector(sel); if (!el) throw new Error('no ' + sel); el.click(); },
+    // a picture of your own, as if chosen in the file picker (data URL → File → the real change handler)
+    loadPhoto: function (dataUrl, name) {
+      return fetch(dataUrl).then(function (r) { return r.blob(); }).then(function (b) {
+        var dt = new DataTransfer(); dt.items.add(new File([b], name || 'my-picture.png', { type: b.type }));
+        var inp = $('photoInput'); inp.files = dt.files; inp.dispatchEvent(new Event('change'));
+      });
+    },
+    setScene: function (s) { // jump straight to a prepared scene (used for the opening shot)
+      var o = C.deserialize(JSON.stringify(s)); Object.keys(o).forEach(function (k) { state[k] = o[k]; });
+      ui.history = []; ui.selectedId = null; changed(); refreshUI();
+    },
+    sampleScene: function () { return JSON.parse(C.serialize(C.sampleState())); },
+    prepareGif: promoPrepareGif,
+    drainEvents: function () { var e = promo.events; promo.events = []; return e; },
+    audio: {
+      capture: function (on) { promo.capture = !!on; },
+      drain: function () { var q = promo.sfx; promo.sfx = []; return q; },
+      // promo: the in-game blips are very soft; the video renders them 4x (+12 dB) so they stay audible over the BGM
+      render: function (c, name, args, when) {
+        if (name !== 'blip') return;
+        if (!c.__promoSfx) { c.__promoSfx = c.createGain(); c.__promoSfx.gain.value = 4; c.__promoSfx.connect(c.destination); }
+        renderBlip.apply(null, [c, c.__promoSfx, when].concat(args));
+      }
+    }
+  };
+
   window.__app = { state: function () { return state; }, ui: ui, core: C, refreshUI: refreshUI,
     toClient: toClient, view: function () { return computeView(); }, history: function () { return ui.history.slice(); },
     exportCount: function () { return exportCount; },
